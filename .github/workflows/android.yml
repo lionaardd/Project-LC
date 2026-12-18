@@ -29,7 +29,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      # l'Android SDK è già presente su ubuntu-latest ($ANDROID_HOME)
+      - name: Licenze Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Installa dipendenze
         run: npm ci
