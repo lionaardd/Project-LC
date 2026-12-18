@@ -448,6 +448,17 @@ export class Game {
     const me = this.me;
     if (me) this.updateLocal(me, dt);
 
+    // scie di sangue: chi è ferito gocciola, più è grave più sanguina
+    for (const p of this.players.values()) {
+      if (!p.alive || p.hp >= 75 || !this.map) continue;
+      const sev = 1 - p.hp / 75;
+      p.drip = (p.drip || 0) + dt * (0.6 + sev * 3) * (p.moving ? (p.run ? 2.2 : 1.4) : 0.35);
+      if (p.drip >= 1) {
+        p.drip = 0;
+        this.r.decal(p.x + (Math.random() - 0.5) * 4, p.y + 2 + Math.random() * 2, sev > 0.5 ? 3 : 2);
+        if (sev > 0.6 && Math.random() < 0.3) this.parts.push({ x: p.x, y: p.y, z: 6, vx: (Math.random() - 0.5) * 10, vy: 0, vz: 0, t: 0 });
+      }
+    }
     for (const p of this.players.values()) {
       if (p === me) continue;
       const k = Math.min(1, dt * 12);

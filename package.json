@@ -1,6 +1,6 @@
 {
   "name": "project-lc",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Lethal Company-like 2D per telefono, co-op online",
   "scripts": {

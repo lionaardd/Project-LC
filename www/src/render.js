@@ -127,10 +127,10 @@ export class Renderer {
   }
 
   // macchia di sangue permanente sul pavimento
-  decal(x, y) {
+  decal(x, y, n = 3) {
     if (!this.bR) return;
     const { PW, PH } = this;
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < n; k++) {
       const wx = Math.round(x + (Math.random() - 0.5) * 3), wy = Math.round(y + (Math.random() - 0.5) * 2);
       if (wx < 0 || wy < 0 || wx >= PW || wy >= PH) continue;
       const tt = tileAt(this.map, Math.floor(wx / T), Math.floor(wy / T));
@@ -459,6 +459,15 @@ export class Renderer {
 
   hud(g, t) {
     const { W, H } = this, me = g.me;
+    // vignetta rossa: colpo subito o salute bassa
+    const vig = me ? Math.max(g.hurtT * 2, me.hp < 35 && me.alive ? 0.35 + 0.15 * Math.sin(t * 6) : 0) : 0;
+    if (vig > 0) {
+      const red = rgb(150, 0, 0);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const e = Math.min(x, y, W - 1 - x, H - 1 - y) / 40;
+        if (e < 1 && (1 - e) * vig > BAYER[((y & 3) << 2) | (x & 3)] + 0.15) this.out[y * W + x] = red;
+      }
+    }
     this.text(`GIORNO ${g.day}/3`, 4, 4);
     this.text(`QUOTA ${g.total + g.gain}/${g.quota}$`, 4, 11, 1, g.total + g.gain >= g.quota ? COL.green : COL.text);
     const ck = g.clockStr();
@@ -520,15 +529,6 @@ export class Renderer {
       if (!suit.m[k]) continue;
       const hurt = suit.m[k] !== 2 && j >= suit.h - dmgRows;
       this.px(sx0 + i, sy0 + j, hurt ? rgb(200 - (j & 1) * 40, 20, 20) : suit.m[k] === 2 ? rgb(8, 8, 10) : rgb(150, 155, 150));
-    }
-    // vignetta rossa: colpo subito o salute bassa
-    const vig = Math.max(g.hurtT * 2, lowHp && alive ? 0.35 + 0.15 * Math.sin(t * 6) : 0);
-    if (vig > 0) {
-      const red = rgb(150, 0, 0);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const e = Math.min(x, y, W - 1 - x, H - 1 - y) / 40;
-        if (e < 1 && (1 - e) * vig > BAYER[((y & 3) << 2) | (x & 3)] + 0.15) this.out[y * W + x] = red;
-      }
     }
     if (alive && me.latched >= 0) {
       const msg = 'TOCCA PIU VOLTE PER LIBERARTI!';
