@@ -318,7 +318,7 @@ export class Renderer {
       this.pset(m.x - 1, m.y, rgb(20, 20, 16)); this.pset(m.x + 1, m.y, rgb(20, 20, 16)); this.pset(m.x, m.y - 1, rgb(20, 20, 16));
     }
 
-    for (const pt of g.parts) this.pset(pt.x, pt.y - pt.z, pt.mon ? rgb(60, 70, 30) : rgb(150, 12, 14));
+    for (const pt of g.parts) this.pset(pt.x, pt.y - pt.z, pt.spark ? rgb(255, 240, 160) : pt.mon ? rgb(60, 70, 30) : rgb(150, 12, 14), pt.spark ? 3 : 1);
 
     // ---- luci ----
     const lx = this.lx;
@@ -425,10 +425,17 @@ export class Renderer {
       }
     }
     if (held && dir !== 'back') this.stamp(held, hx, hy);
-    // pala che colpisce: arco
-    if (p.swingT > 0) for (let k = -4; k <= 4; k++) {
-      const a = p.a + k * 0.2, rr = 12;
-      this.pset(p.x + Math.cos(a) * rr, p.y - 3 + Math.sin(a) * rr, rgb(220, 220, 220));
+    // pala: fendente visibile che spazza davanti al giocatore
+    if (p.swingT > 0) {
+      const k = Math.min(1, 1 - p.swingT / 0.25);
+      const ang = p.a - 1.3 + 2.6 * k, ox = p.x, oy = p.y - 4;
+      for (let j = 1; j <= 5; j++) {
+        const ta = p.a - 1.3 + 2.6 * Math.max(0, k - j * 0.08);
+        this.pset(ox + Math.cos(ta) * 14, oy + Math.sin(ta) * 12, rgb(230, 230, 230), 3);
+      }
+      for (let r = 3; r <= 11; r++) this.pset(ox + Math.cos(ang) * r, oy + Math.sin(ang) * r * 0.85, rgb(122, 80, 48));
+      for (let r = 11; r <= 15; r++) for (let w = -1; w <= 1; w++)
+        this.pset(ox + Math.cos(ang) * r - Math.sin(ang) * w, oy + (Math.sin(ang) * r + Math.cos(ang) * w) * 0.85, rgb(170, 176, 184));
     }
   }
 
@@ -637,7 +644,7 @@ export class Renderer {
     if (alive && ai) {
       let lab = g.itemName(ai);
       if (ai.kind === 's') lab += me.inShip ? ' - TOCCA: DEPOSITA' : ` ${ai.value}$`;
-      else if (ai.type === 'shovel') lab += ' - TOCCA: COLPISCI';
+      else if (ai.type === 'shovel') lab += ' - TOCCO RAPIDO A DESTRA: COLPISCI';
       else if (ai.type === 'walkie') lab += me.walkie ? ' - ACCESO' : ' - SPENTO';
       this.text(lab, (W - textW(lab)) / 2, y0 - 8, 1, ai.kind === 's' && me.inShip ? COL.green : COL.text);
     }

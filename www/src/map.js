@@ -1,7 +1,7 @@
 import { mulberry32 } from './rng.js';
 import { SCRAP } from './data.js';
 
-export const T = 8, MW = 72, MH = 72;
+export const T = 8, MW = 112, MH = 112;
 export const FLOOR = 0, WALL = 1, SHIP = 2, CONSOLE = 3;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -28,9 +28,11 @@ export function generate(seed, level) {
   const ship = { x: ri(3, MW - 14), y: ri(3, MH - 11), w: 10, h: 7, ship: true };
   rooms.push(ship);
   let tries = 0;
-  while (rooms.length < 20 && tries < 800) {
+  while (rooms.length < 40 && tries < 2500) {
     tries++;
-    const w = ri(4, 10), h = ri(4, 9), x = ri(2, MW - w - 3), y = ri(2, MH - h - 3);
+    // qualche salone grande, poi stanze normali e stanzini
+    const hall = rooms.length < 5;
+    const w = hall ? ri(12, 16) : ri(4, 11), h = hall ? ri(9, 12) : ri(4, 9), x = ri(2, MW - w - 3), y = ri(2, MH - h - 3);
     if (rooms.some(o => x < o.x + o.w + 2 && x + w + 2 > o.x && y < o.y + o.h + 2 && y + h + 2 > o.y)) continue;
     rooms.push({ x, y, w, h });
   }
@@ -68,7 +70,7 @@ export function generate(seed, level) {
     rest.splice(rest.indexOf(best.i), 1);
   }
   // qualche anello per avere vie di fuga
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 10; k++) {
     const a = rooms[ri(1, rooms.length - 1)], b = rooms[ri(1, rooms.length - 1)];
     if (a !== b) corridor(a, b);
   }
@@ -86,7 +88,7 @@ export function generate(seed, level) {
   const totalF = SCRAP.reduce((s, d) => s + d.f, 0);
   const pickType = () => { let v = r() * totalF; for (let i = 0; i < SCRAP.length; i++) { v -= SCRAP[i].f; if (v <= 0) return i; } return 0; };
 
-  const nItems = Math.min(24, 11 + level * 2);
+  const nItems = Math.min(36, 18 + level * 3);
   const items = [];
   for (let i = 0; i < nItems; i++) {
     const rm = others[Math.floor(r() * others.length)];
@@ -97,7 +99,7 @@ export function generate(seed, level) {
   }
 
   const far = others.slice().sort((a, b) => rd(b) - rd(a));
-  const nMon = Math.min(6, 1 + Math.ceil(level / 2));
+  const nMon = Math.min(8, 2 + Math.ceil(level / 2));
   const pool = ['crawler', 'flea'];
   if (level >= 2) pool.push('blind');
   if (level >= 3) pool.push('statue');
@@ -118,7 +120,7 @@ export function generate(seed, level) {
   }
   // mine nei corridoi
   const mines = [];
-  for (let k = 0, tries = 0; k < Math.min(6, level + 1) && tries < 200 && corr.length; tries++) {
+  for (let k = 0, tries = 0; k < Math.min(9, level + 2) && tries < 300 && corr.length; tries++) {
     const [x, y] = corr[Math.floor(r() * corr.length)];
     const mx = x * T + 4, my = y * T + 4;
     if (mines.some(m => Math.hypot(m.x - mx, m.y - my) < 60)) continue;
@@ -129,7 +131,7 @@ export function generate(seed, level) {
   const turrets = [];
   if (level >= 2) {
     const big = others.filter(rm => rm.w * rm.h >= 30).sort(() => r() - 0.5);
-    for (const rm of big.slice(0, Math.min(3, level - 1))) {
+    for (const rm of big.slice(0, Math.min(4, level - 1))) {
       const side = Math.floor(r() * 4);
       const tx = side === 0 ? rm.x : side === 1 ? rm.x + rm.w - 1 : rm.x + Math.floor(rm.w / 2);
       const ty = side === 2 ? rm.y : side === 3 ? rm.y + rm.h - 1 : rm.y + Math.floor(rm.h / 2);

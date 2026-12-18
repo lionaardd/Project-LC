@@ -352,7 +352,14 @@ export class Game {
   }
 
   swing(p) {
-    if (p.swingCd > 0) return;
+    if (p.swingCd > 0 || !p.alive) return;
+    // mira assistita: si gira verso il bersaglio più vicino davanti a sé
+    let best = null, bd = 26;
+    for (const t of [...this.monsters.filter(m => !m.dead && !(m.kind === 'flea' && m.mode === 'ceil')), ...[...this.players.values()].filter(q => q !== p && q.alive)]) {
+      const d = dist(t, p);
+      if (d < bd && Math.abs(angDiff(p.a, Math.atan2(t.y - p.y, t.x - p.x))) < 1.4) { bd = d; best = t; }
+    }
+    if (best) p.a = Math.atan2(best.y - p.y, best.x - p.x);
     p.swingCd = SWING_CD; p.swingT = 0.25;
     audio.swing();
     this.send({ k: 'swing', a: r2(p.a) });
@@ -532,7 +539,18 @@ export class Game {
       case 'mhit': { const v = near(e.x, e.y, 150); this.bleed(e.x, e.y, 6, 0, 0, true); if (v) audio.thud(v, pan(e.x - L.x)); break; }
       case 'mdeath': { const v = near(e.x, e.y, 180); this.bleed(e.x, e.y, 16, 0, 0, true); if (mon) mon.dead = true; if (v) audio.screech(v * 0.7, pan(e.x - L.x)); break; }
       case 'clank': { const v = near(e.x, e.y, 150); if (v) audio.clang(v, pan(e.x - L.x)); break; }
-      case 'swing': { const v = near(e.x, e.y, 150); if (v && e.id !== this.localId) audio.swing(v); if (v && e.h) audio.thud(v, pan(e.x - L.x)); break; }
+      case 'swing': {
+        const v = near(e.x, e.y, 150), sp = this.players.get(e.id);
+        if (sp && e.id !== this.localId) sp.swingT = 0.25;
+        if (v && e.id !== this.localId) audio.swing(v);
+        if (e.h) {
+          if (v) audio.thud(v, pan(e.x - L.x));
+          const a = sp ? sp.a : 0, hx = e.x + Math.cos(a) * 12, hy = e.y - 3 + Math.sin(a) * 10;
+          this.floats.push({ text: 'BONK!', x: hx, y: hy - 8, t: 0.8, col: 0xff3cbeff });
+          for (let k = 0; k < 8; k++) { const b = Math.random() * Math.PI * 2; this.parts.push({ x: hx, y: hy, z: 4, vx: Math.cos(b) * 40, vy: Math.sin(b) * 30, vz: 30, t: 0, spark: true }); }
+        }
+        break;
+      }
       case 'mclick': { const mi = this.map.mines[e.i]; if (mi) { mi.st = 1; const v = near(mi.x, mi.y, 120); if (v) audio.mineClick(v); } break; }
       case 'boom': {
         const mi = this.map.mines[e.i]; if (mi) mi.st = 2;
@@ -759,6 +777,7 @@ export class Game {
     if (inp.consume('scan') && p.alive) this.startScan();
     for (let i = 0; i < 4; i++) if (inp.consume('slot' + i)) this.useSlot(i);
     if (inp.consume('use')) this.useSlot(p.slot);
+    if (inp.consume('tapR')) { const h = this.held(p); if (h && h.kind === 't' && h.type === 'shovel') this.swing(p); }
     if (inp.consume('hand')) this.dropSlot(p.slot);
     const act = inp.consume('action');
     p.swingCd = Math.max(0, p.swingCd - dt); p.swingT = Math.max(0, p.swingT - dt);
@@ -860,7 +879,7 @@ export class Game {
     for (const p of this.parts) {
       p.t += dt; p.vz -= 140 * dt; p.z += p.vz * dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
-      if (p.z <= 0) { p.dead = true; this.r.decal(p.x, p.y, 3, p.mon); }
+      if (p.z <= 0) { p.dead = true; if (!p.spark) this.r.decal(p.x, p.y, 3, p.mon); }
     }
     this.parts = this.parts.filter(p => !p.dead && p.t < 2);
   }
@@ -906,6 +925,13 @@ export class Game {
     for (let i = 0; i < 4; i++) if (inR(sl['inv' + i])) return { tap: () => this.useSlot(i), hold: () => this.dropSlot(i) };
     if (this.phase !== 'play') return false;
     const wx = x + this.r.cx, wy = y + this.r.cy;
+    const hh = this.held(me);
+    if (hh && hh.kind === 't' && hh.type === 'shovel') {
+      for (const m of this.monsters) {
+        if (m.dead || (m.kind === 'flea' && m.mode === 'ceil')) continue;
+        if (Math.hypot(m.x - wx, m.y - wy) < 16 && dist(m, me) < 40) { me.a = Math.atan2(m.y - me.y, m.x - me.x); this.swing(me); return true; }
+      }
+    }
     let best = null, bd = 13;
     for (const it of this.items) {
       if (it.state !== 0 || Math.hypot(it.x - me.x, it.y - me.y) > REACH + 4) continue;

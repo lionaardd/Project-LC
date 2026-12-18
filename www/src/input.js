@@ -52,7 +52,7 @@ export class Input {
     if (e.pointerType === 'mouse') return;
     const st = e.clientX < innerWidth / 2 ? this.sticks.L : this.sticks.R;
     if (st.id !== null) return;
-    Object.assign(st, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
+    Object.assign(st, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, t0: performance.now(), maxD: 0, run: false });
     st.el.style.left = e.clientX + 'px';
     st.el.style.top = e.clientY + 'px';
     st.el.classList.add('on');
@@ -70,8 +70,19 @@ export class Input {
       if (st.id !== e.pointerId) continue;
       let dx = e.clientX - st.ox, dy = e.clientY - st.oy;
       const R = 46, d = Math.hypot(dx, dy);
-      if (d > R) { dx *= R / d; dy *= R / d; }
-      st.x = dx / R; st.y = dy / R;
+      st.maxD = Math.max(st.maxD, d);
+      // levetta sinistra: oltre l'anello esterno si corre
+      const lim = st === this.sticks.L ? R * 1.55 : R;
+      if (d > lim) { dx *= lim / d; dy *= lim / d; }
+      const k = Math.min(1, R / Math.max(1, Math.hypot(dx, dy)));
+      st.x = dx * k / R; st.y = dy * k / R;
+      if (st === this.sticks.L) {
+        const run = d > R * 1.3;
+        if (run !== st.run) {
+          st.run = run; st.el.classList.toggle('run', run);
+          if (run) try { navigator.vibrate && navigator.vibrate(15); } catch (_) { }
+        }
+      }
       st.el.firstElementChild.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     }
   }
@@ -81,8 +92,10 @@ export class Input {
     if (pd) { this.pending.delete(e.pointerId); if (!pd.fired) pd.res.tap(); }
     for (const st of Object.values(this.sticks)) {
       if (st.id !== e.pointerId) continue;
-      st.id = null; st.x = st.y = 0;
-      st.el.classList.remove('on');
+      // tocco rapido a destra senza trascinare = usa l'oggetto in mano (es. pala)
+      if (st === this.sticks.R && performance.now() - st.t0 < 260 && st.maxD < 14) this.q.add('tapR');
+      st.id = null; st.x = st.y = 0; st.run = false;
+      st.el.classList.remove('on', 'run');
     }
   }
 
@@ -104,7 +117,7 @@ export class Input {
     if (m > 1) { x /= m; y /= m; }
     this.mx = x; this.my = y;
     // corsa: levetta tirata fino in fondo, oppure Shift
-    this.running = k.has('shift') || (L.id !== null && Math.hypot(L.x, L.y) > 0.93);
+    this.running = k.has('shift') || (L.id !== null && L.run);
     this.aim.active = R.id !== null && Math.hypot(R.x, R.y) > 0.25;
     this.aim.x = R.x; this.aim.y = R.y;
   }

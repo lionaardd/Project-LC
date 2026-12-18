@@ -208,9 +208,21 @@ function startJoin() {
   });
 }
 
+// versione web: schermo intero e orizzontale (l'APK lo fa già in nativo)
+function goFullscreen() {
+  if (window.Capacitor) return;
+  const el = document.documentElement;
+  try {
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { });
+    }
+  } catch (_) { }
+}
+
 $('#ui').addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
+  if (b.dataset.act !== 'leave') goFullscreen();
   audio.init();
   audio.ui();
   const a = b.dataset.act;
