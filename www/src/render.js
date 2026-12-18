@@ -1,10 +1,12 @@
 import { T, MW, MH, WALL, FLOOR, SHIP, CONSOLE, tileAt } from './map.js';
 import { visPoly } from './light.js';
 import { hash2 } from './rng.js';
-import { rgb, playerSprites, MONSTER, ITEM_SPR, FLASH_ON, FLASH_OFF, SCANNER, SCANNER_SCREEN, HAND } from './sprites.js';
+import { rgb, playerSprites, MONSTER, ITEM_SPR, FLASH_ON, FLASH_OFF, SCANNER, SCANNER_SCREEN, HAND, TOOL_SPR, STATUE, BLIND, FLEA, MINE, TURRET } from './sprites.js';
+import { castRay } from './light.js';
+import { TOOLS } from './data.js';
 import { drawText, textW } from './font.js';
 import { SCRAP } from './data.js';
-import { drawMenu, drawIntro } from './scenes.js';
+import { drawMenu, drawIntro, drawFired } from './scenes.js';
 
 const BLACK = rgb(3, 3, 4);
 export const COL = {
@@ -127,7 +129,19 @@ export class Renderer {
   }
 
   // macchia di sangue permanente sul pavimento
-  decal(x, y, n = 3) {
+  scorch(x, y) {
+    if (!this.bR) return;
+    const { PW, PH } = this;
+    for (let k = 0; k < 140; k++) {
+      const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * 14;
+      const wx = Math.round(x + Math.cos(a) * d), wy = Math.round(y + Math.sin(a) * d * 0.8);
+      if (wx < 0 || wy < 0 || wx >= PW || wy >= PH || tileAt(this.map, Math.floor(wx / T), Math.floor(wy / T)) === WALL) continue;
+      const i = wy * PW + wx, f = 0.25 + d / 30;
+      this.bR[i] *= f; this.bG[i] *= f; this.bB[i] *= f;
+    }
+  }
+
+  decal(x, y, n = 3, mon = false) {
     if (!this.bR) return;
     const { PW, PH } = this;
     for (let k = 0; k < n; k++) {
@@ -136,7 +150,8 @@ export class Renderer {
       const tt = tileAt(this.map, Math.floor(wx / T), Math.floor(wy / T));
       if (tt === WALL) continue;
       const i = wy * PW + wx;
-      this.bR[i] = 90 + Math.random() * 40; this.bG[i] = 8; this.bB[i] = 10;
+      if (mon) { this.bR[i] = 40; this.bG[i] = 30 + Math.random() * 20; this.bB[i] = 20; }
+      else { this.bR[i] = 90 + Math.random() * 40; this.bG[i] = 8; this.bB[i] = 10; }
     }
   }
 
@@ -242,12 +257,17 @@ export class Renderer {
 
   draw(g) {
     const { W, H, out } = this;
+    if (g.phase === 'gameover') {
+      drawFired(this, g, g.firedT || 0);
+      this.ctx.putImageData(this.img, 0, 0);
+      return;
+    }
     if (g.phase === 'intro') {
       drawIntro(this, g, g.introT + g.introOff);
       this.ctx.putImageData(this.img, 0, 0);
       return;
     }
-    if (g.phase === 'summary' || g.phase === 'gameover' || g.phase === 'wait' || !this.bR) {
+    if (g.phase === 'summary' || g.phase === 'wait' || !this.bR) {
       out.fill(BLACK);
       const lines = (g.phase === 'wait' ? 'CONNESSIONE...' : g.msg || '').split('\n');
       lines.forEach((l, i) => this.text(l, (W - textW(l, 2)) / 2, H / 2 - lines.length * 7 + i * 14, 2, i === 0 ? COL.amber : COL.text));
@@ -267,36 +287,38 @@ export class Renderer {
     // ---- entità ordinate per profondità ----
     this.mask.fill(0);
     for (const d of this.map.doors) if (Math.abs(d.x - v.x) < W / 2 + 16 && Math.abs(d.y - v.y) < H / 2 + 16) this.drawDoor(d);
+    // mine e torrette (a terra)
+    for (const mi of this.map.mines) if (mi.st !== 2) this.stamp(MINE, mi.x - MINE.w / 2, mi.y - MINE.h / 2);
+    for (const tu of this.map.turrets) this.stamp(TURRET, tu.x - TURRET.w / 2, tu.y - TURRET.h / 2);
     const ents = [];
-    for (const p of g.players.values()) ents.push({ y: p.y - (p.alive ? 0 : 10), p });
-    for (const it of g.items) if (it.state === 0) ents.push({ y: it.y - 2, it });
-    for (const m of g.monsters) ents.push({ y: m.atk === 3 ? m.y + 8 : m.y, m });
+    for (const p of g.players.values()) if (p.alive) ents.push({ y: p.y, p });
+    for (const it of g.items) {
+      if (it.state === 0) ents.push({ y: it.y - 2, it });
+      else if (it.state === 1 && it.kind === 'b') { const o = g.players.get(it.owner); if (o) ents.push({ y: o.y - 3, it, drag: o }); }
+    }
+    for (const m of g.monsters) if (!m.dead && !(m.kind === 'flea' && m.mode === 'ceil')) ents.push({ y: m.atk === 3 || m.mode === 'head' ? m.y + 12 : m.y, m });
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) {
-      if (e.p) {
-        const p = e.p, set = playerSprites(p.id);
-        if (!p.alive) { const sp = set.corpse; this.stamp(sp, p.x - sp.w / 2, p.y - sp.h / 2); continue; }
-        const s = Math.sin(p.a), c = Math.cos(p.a);
-        const dir = Math.abs(s) > Math.abs(c) * 0.8 ? (s > 0 ? 'front' : 'back') : 'side';
-        const fr = p.moving ? 1 + (Math.floor(p.anim / 6) & 1) : 0;
-        const sp = set[dir][fr];
-        const held = p.carry >= 0 && g.items[p.carry] ? ITEM_SPR[SCRAP[g.items[p.carry].type].s] : null;
-        const hx = p.x + c * 5 - (held ? held.w / 2 : 0), hy = p.y - 6 + s * 3 - (held ? held.h / 2 : 0);
-        if (held && dir === 'back') this.stamp(held, hx, hy);
-        this.stamp(sp, p.x - sp.w / 2, p.y + 4 - sp.h, dir === 'side' && c < 0);
-        if (held && dir !== 'back') this.stamp(held, hx, hy);
-      } else if (e.it) {
-        const sp = ITEM_SPR[SCRAP[e.it.type].s];
-        this.stamp(sp, e.it.x - sp.w / 2, e.it.y - sp.h / 2);
-      } else {
-        const m = e.m, sp = MONSTER[Math.floor(m.anim * (m.atk === 3 ? 25 : 10)) & 1];
-        const d = Math.hypot(m.x - v.x, m.y - v.y);
-        const jit = m.atk === 1 || m.atk === 3 ? (Math.random() - 0.5) * 3 : 0;
-        this.stamp(sp, m.x - sp.w / 2 + jit, m.y - sp.h / 2 + jit, Math.cos(m.a) < 0, (m.st >= 1 && d < 90) || d < 35 || m.atk >= 1);
-      }
+      if (e.p) this.drawPlayer(g, e.p, t);
+      else if (e.it) {
+        const it = e.it;
+        if (it.kind === 'b') {
+          const sp = playerSprites(it.type).corpse;
+          let x = it.x, y = it.y;
+          if (e.drag) { x = e.drag.x - Math.cos(e.drag.a) * 9; y = e.drag.y - Math.sin(e.drag.a) * 5; }
+          this.stamp(sp, x - sp.w / 2, y - sp.h / 2, e.drag ? Math.cos(e.drag.a) > 0 : false);
+        } else {
+          const sp = this.itemSprite(it);
+          this.stamp(sp, it.x - sp.w / 2, it.y - sp.h / 2);
+        }
+      } else this.drawMonster(g, e.m, v);
+    }
+    // pulci sul soffitto: solo un'ombra, visibile se illuminata
+    for (const m of g.monsters) if (!m.dead && m.kind === 'flea' && m.mode === 'ceil') {
+      this.pset(m.x - 1, m.y, rgb(20, 20, 16)); this.pset(m.x + 1, m.y, rgb(20, 20, 16)); this.pset(m.x, m.y - 1, rgb(20, 20, 16));
     }
 
-    for (const pt of g.parts) this.pset(pt.x, pt.y - pt.z, rgb(150, 12, 14));
+    for (const pt of g.parts) this.pset(pt.x, pt.y - pt.z, pt.mon ? rgb(60, 70, 30) : rgb(150, 12, 14));
 
     // ---- luci ----
     const lx = this.lx;
@@ -314,14 +336,18 @@ export class Renderer {
       this.fillLight(this.lampPolys[i], l.x, l.y, L.r, L.c, L.a * l.on, false);
     });
     for (const p of g.players.values()) {
-      if (!p.alive || !vis(p.x, p.y, 120)) continue;
+      if (!p.alive || !vis(p.x, p.y, 160)) continue;
       this.fillLight(visPoly(this.map, p.x, p.y - 3, 0, TAU, 18, 24), p.x, p.y - 3, 18, [200, 200, 190], 0.4, false);
-      if (p.torch && p.bat > 0) {
-        let a = 1, range = 115;
-        if (p.bat < 15) { a = Math.random() < 0.12 ? 0.25 : 0.85; range = 85; }
-        this.fillLight(visPoly(this.map, p.x, p.y - 3, p.a - 0.5, 1, range, 44), p.x, p.y - 3, range, [255, 240, 205], a, true);
-      }
+      if (!g.torchOn(p)) continue;
+      const tor = g.torchItem(p), tl = TOOLS[tor.type];
+      let a = 1, range = tl.range, cone = tl.cone;
+      if (p.bat < 15) { a = Math.random() < 0.12 ? 0.25 : 0.85; range *= 0.75; }
+      if (g.torchHeld(p)) this.fillLight(visPoly(this.map, p.x, p.y - 3, p.a - cone, cone * 2, range, 48), p.x, p.y - 3, range, [255, 240, 205], a, true);
+      else this.fillLight(visPoly(this.map, p.x, p.y - 3, p.a - 1.2, 2.4, 42, 24), p.x, p.y - 3, 42, [255, 235, 200], a * 0.6, true);
     }
+    // vampate delle torrette e delle esplosioni
+    for (const tu of this.map.turrets) if (tu.st === 2 && Math.random() < 0.6 && vis(tu.x, tu.y, 60))
+      this.fillLight(visPoly(this.map, tu.x, tu.y, 0, TAU, 50, 24), tu.x, tu.y, 50, [255, 200, 90], 0.8, false);
     const ld = lx.getImageData(0, 0, W, H).data;
     this.ld = ld;
 
@@ -356,10 +382,69 @@ export class Renderer {
       }
     }
 
+    if (g.flash > 0) for (let i = 0; i < W * H; i += 1 + (i & 1)) if (Math.random() < g.flash * 4) out[i] = rgb(255, 250, 230);
     this.overlay(g, v, t);
     this.hud(g, t);
     this.ctx.putImageData(this.img, 0, 0);
     if (g.scare > 0) this.drawScare(g);
+  }
+
+  itemSprite(it) {
+    if (it.kind === 't') return TOOL_SPR[it.type];
+    return ITEM_SPR[SCRAP[it.type].s];
+  }
+
+  drawPlayer(g, p, t) {
+    const set = playerSprites(p.id);
+    if (p.tumble > 0) {
+      // capriola: il corpo ruota mentre vola via
+      const sp = set.corpse, fr = Math.floor(t * 14) & 1;
+      this.stamp(sp, p.x - sp.w / 2, p.y - sp.h / 2 - (fr ? 3 : 0), !!fr);
+      return;
+    }
+    const s = Math.sin(p.a), c = Math.cos(p.a);
+    const dir = Math.abs(s) > Math.abs(c) * 0.8 ? (s > 0 ? 'front' : 'back') : 'side';
+    const fr = p.moving ? 1 + (Math.floor(p.anim / 6) & 1) : 0;
+    const sp = set[dir][fr];
+    const h = g.held(p);
+    let held = null;
+    if (h && h.kind !== 'b') held = this.itemSprite(h);
+    const hx = p.x + c * 5 - (held ? held.w / 2 : 0), hy = p.y - 6 + s * 3 - (held ? held.h / 2 : 0);
+    const limp = p.hp < 35 && p.moving ? (Math.floor(p.anim / 6) & 1) : 0;
+    const left = p.x - sp.w / 2, top = p.y + 4 - sp.h + limp;
+    if (held && dir === 'back') this.stamp(held, hx, hy);
+    this.stamp(sp, left, top, dir === 'side' && c < 0);
+    // ferite sulla tuta: macchie di sangue in base alla salute
+    if (p.hp < 90) {
+      const dmg = 1 - p.hp / 100;
+      for (let j = 0; j < sp.h; j++) for (let i = 0; i < sp.w; i++) {
+        const k = j * sp.w + i;
+        if (sp.m[k] !== 1) continue;
+        const hsh = ((i * 73856093) ^ (j * 19349663) ^ (p.id * 83492791)) >>> 0;
+        if ((hsh % 1000) / 1000 < dmg * 0.55) this.pset(left + (dir === 'side' && c < 0 ? sp.w - 1 - i : i), top + j, (hsh & 1) ? rgb(120, 10, 12) : rgb(80, 6, 8));
+      }
+    }
+    if (held && dir !== 'back') this.stamp(held, hx, hy);
+    // pala che colpisce: arco
+    if (p.swingT > 0) for (let k = -4; k <= 4; k++) {
+      const a = p.a + k * 0.2, rr = 12;
+      this.pset(p.x + Math.cos(a) * rr, p.y - 3 + Math.sin(a) * rr, rgb(220, 220, 220));
+    }
+  }
+
+  drawMonster(g, m, v) {
+    const d = Math.hypot(m.x - v.x, m.y - v.y);
+    let sp, emis = false, jit = 0;
+    if (m.kind === 'statue') sp = STATUE[m.moving ? Math.floor(m.anim * 6) & 1 : 0];
+    else if (m.kind === 'blind') sp = BLIND[Math.floor(m.anim * 6) & 1];
+    else if (m.kind === 'flea') { sp = FLEA[Math.floor(m.anim * 12) & 1]; emis = d < 40; }
+    else {
+      sp = MONSTER[Math.floor(m.anim * (m.atk === 3 ? 25 : 10)) & 1];
+      emis = (m.st >= 1 && d < 90) || d < 35 || m.atk >= 1;
+      if (m.atk === 1 || m.atk === 3) jit = (Math.random() - 0.5) * 3;
+    }
+    if (m.stun) jit = (Math.random() - 0.5) * 2;
+    this.stamp(sp, m.x - sp.w / 2 + jit, m.y - sp.h / 2 + jit, Math.cos(m.a) < 0, emis);
   }
 
   px(sx, sy, c) {
@@ -387,6 +472,29 @@ export class Renderer {
 
   overlay(g, v, t) {
     const cx = this.cx, cy = this.cy;
+    // laser delle torrette (sempre visibili) e led delle mine
+    for (const tu of this.map.turrets) {
+      if (Math.abs(tu.x - v.x) > this.W || Math.abs(tu.y - v.y) > this.H) continue;
+      const ca = Math.cos(tu.a), sa = Math.sin(tu.a);
+      const len = castRay(this.map, tu.x, tu.y, ca, sa, 220);
+      const col = tu.st === 0 ? rgb(255, 40, 30) : rgb(255, 120, 60);
+      for (let k = 4; k < len; k += tu.st === 0 ? 3 : 1) this.px(Math.round(tu.x + ca * k - cx), Math.round(tu.y + sa * k - cy), col);
+      if (tu.st === 2 && Math.random() < 0.6) {
+        for (let k = 3; k < 9; k++) this.px(Math.round(tu.x + ca * k - cx), Math.round(tu.y + sa * k - cy), rgb(255, 230, 120));
+      }
+    }
+    for (const mi of this.map.mines) {
+      if (mi.st === 2) continue;
+      const blink = mi.st === 1 ? Math.floor(t * 12) & 1 : (t + mi.x * 0.01) % 2 < 0.15;
+      if (blink) this.px(Math.round(mi.x - cx), Math.round(mi.y - 1 - cy), rgb(255, 40, 30));
+    }
+    // chi parla: onde sonore sopra la testa
+    for (const p of g.players.values()) {
+      if (!p.alive || !p.talk) continue;
+      const sx = Math.round(p.x - cx), sy = Math.round(p.y - 20 - cy), ph = Math.floor(t * 8) % 3;
+      for (let k = 0; k <= ph; k++) { this.px(sx + 4 + k * 2, sy - 1, COL.text); this.px(sx + 4 + k * 2, sy + 1, COL.text); this.px(sx + 5 + k * 2, sy, COL.text); }
+      if (p.walkie) this.px(sx - 4, sy, COL.green);
+    }
     // plafoniere (sorgenti di luce sempre visibili)
     for (const l of this.map.lamps) {
       const sx = Math.round(l.x - cx), sy = Math.round(l.y - cy);
@@ -449,86 +557,109 @@ export class Renderer {
       } else if (pr.k === 'btn') {
         this.brackets(sx, sy, 5, COL.amber);
         this.text(pr.label, sx - textW(pr.label) / 2, sy - 13 + bob, 1, COL.amber);
-      } else if (pr.k === 'launch') {
-        this.text(pr.label, sx - textW(pr.label) / 2, sy - 14 + bob, 1, g.launchArm > 0 ? COL.red : COL.amber);
-        this.brackets(sx, sy, 6, g.launchArm > 0 ? COL.red : COL.amber);
+      } else if (pr.k === 'term') {
+        this.text(pr.label, sx - textW(pr.label) / 2, sy - 14 + bob, 1, COL.amber);
+        this.brackets(sx, sy, 6, COL.amber);
       }
+      if (pr.k === 'pick' && pr.heavy) this.text('2 MANI', sx - 11, sy + 7, 1, COL.amber);
     }
-    for (const f of g.floats) this.text(f.text, f.x - cx - textW(f.text) / 2, f.y - cy, 1, COL.green);
+    for (const f of g.floats) this.text(f.text, f.x - cx - textW(f.text) / 2, f.y - cy, 1, f.col || COL.green);
   }
 
   hud(g, t) {
     const { W, H } = this, me = g.me;
-    // vignetta rossa: colpo subito o salute bassa
-    const vig = me ? Math.max(g.hurtT * 2, me.hp < 35 && me.alive ? 0.35 + 0.15 * Math.sin(t * 6) : 0) : 0;
+    if (!me) return;
+    const alive = me.alive;
+    // ---- salute diegetica: sangue sullo schermo, vignetta che pulsa, pulce in faccia ----
+    const hp = alive ? me.hp : 100;
+    const lowPulse = hp < 45 ? (0.25 + 0.25 * (1 - hp / 45)) * (0.6 + 0.4 * Math.sin(t * (4 + (45 - hp) / 6))) : 0;
+    const vig = alive ? Math.max(g.hurtT * 1.6, lowPulse) : 0;
     if (vig > 0) {
-      const red = rgb(150, 0, 0);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const e = Math.min(x, y, W - 1 - x, H - 1 - y) / 40;
-        if (e < 1 && (1 - e) * vig > BAYER[((y & 3) << 2) | (x & 3)] + 0.15) this.out[y * W + x] = red;
+        const e = Math.min(x, y, W - 1 - x, H - 1 - y) / (30 + (1 - hp / 100) * 40);
+        if (e < 1 && (1 - e) * vig > BAYER[((y & 3) << 2) | (x & 3)] + 0.1) this.out[y * W + x] = (x + y) & 1 ? rgb(120, 0, 0) : rgb(70, 0, 0);
       }
     }
+    for (const sp of g.splats) {
+      const ex = sp.e === 0 ? sp.u * W : sp.e === 1 ? sp.u * W : sp.e === 2 ? 0 : W;
+      const ey = sp.e === 0 ? 0 : sp.e === 1 ? H : sp.u * H;
+      const R = sp.r * (0.6 + 0.4 * Math.min(1, sp.t * 2));
+      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+        const d = Math.hypot(i, j) / R;
+        const n = Math.sin(i * 1.7 + sp.seed) * Math.cos(j * 1.3 + sp.seed) * 0.25;
+        if (d + n > 1 || (d > 0.6 && BAYER[(((j + 64) & 3) << 2) | ((i + 64) & 3)] > Math.min(1, sp.t * 1.5))) continue;
+        this.px(Math.round(ex + i), Math.round(ey + j), d < 0.5 ? rgb(110, 6, 8) : rgb(150, 14, 14));
+      }
+    }
+    if (alive && me.flea) {
+      // la pulce ti copre la faccia: vedi solo dai bordi
+      const cxs = W / 2, cys = H / 2 - 10;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const d = Math.hypot((x - cxs) / 1.6, y - cys);
+        const legs = Math.abs(Math.sin(Math.atan2(y - cys, x - cxs) * 4 + t * 3)) > 0.93;
+        if (d < 62 + Math.sin(t * 9) * 3 || (d < 95 && legs)) this.out[y * W + x] = d < 20 && (x + y) % 3 === 0 ? rgb(70, 80, 30) : rgb(10, 10, 6);
+      }
+    }
+
     this.text(`GIORNO ${g.day}/3`, 4, 4);
     this.text(`QUOTA ${g.total + g.gain}/${g.quota}$`, 4, 11, 1, g.total + g.gain >= g.quota ? COL.green : COL.text);
+    this.text(`CREDITI ${g.credits}`, 4, 18, 1, COL.dim);
     const ck = g.clockStr();
     this.text(ck, (W - textW(ck)) / 2, 4, 1, g.clock > g.DAY_LEN * 0.8 ? COL.red : COL.text);
 
-    // hotbar: torcia | mani | scanner
-    const S = 26, gap = 4, x0 = Math.round((W - (S * 3 + gap * 2)) / 2), y0 = H - S - 4;
-    this.slots = {
-      torch: { x: x0, y: y0, w: S, h: S },
-      hand: { x: x0 + S + gap, y: y0, w: S, h: S },
-      scan: { x: x0 + (S + gap) * 2, y: y0, w: S, h: S },
-    };
-    if (!me) return;
-    const alive = me.alive;
-    // torcia
-    const ts = this.slots.torch;
-    this.frameRect(ts.x, ts.y, S, S, me.torch ? COL.amber : COL.frame, COL.slot);
-    const fl = me.torch && me.bat > 0 ? FLASH_ON : FLASH_OFF;
-    this.blit(fl, ts.x + (S - fl.w) / 2, ts.y + 4);
-    const bc = me.bat > 50 ? COL.green : me.bat > 20 ? COL.amber : COL.red;
-    this.rect(ts.x + 3, ts.y + S - 6, S - 6, 3, rgb(30, 30, 30));
-    this.rect(ts.x + 3, ts.y + S - 6, Math.round((S - 6) * me.bat / 100), 3, bc);
-    // mani
-    const hs = this.slots.hand;
-    const it = me.carry >= 0 ? g.items[me.carry] : null;
-    const dep = it && me.inShip;
-    this.frameRect(hs.x, hs.y, S, S, dep ? COL.green : it ? COL.text : COL.frame, COL.slot);
-    if (it) {
-      const sp = ITEM_SPR[SCRAP[it.type].s];
-      this.blit(sp, hs.x + (S - sp.w) / 2, hs.y + (S - sp.h) / 2);
-      const lab = dep ? 'DEPOSITA' : 'LASCIA';
-      this.text(lab, hs.x + (S - textW(lab)) / 2, hs.y - 7, 1, dep ? COL.green : COL.dim);
-    } else this.blit(HAND, hs.x + (S - HAND.w) / 2, hs.y + (S - HAND.h) / 2);
+    // ---- inventario: 4 slot + scanner ----
+    const S = 24, gap = 3, n = 5, x0 = Math.round((W - (S * n + gap * (n - 1))) / 2), y0 = H - S - 4;
+    this.slots = { scan: { x: x0 + (S + gap) * 4, y: y0, w: S, h: S } };
+    const two = g.twoHanded(me);
+    for (let i = 0; i < 4; i++) {
+      const r = { x: x0 + (S + gap) * i, y: y0, w: S, h: S };
+      this.slots['inv' + i] = r;
+      const it = me.inv[i] >= 0 ? g.items[me.inv[i]] : null;
+      const act = i === me.slot;
+      this.frameRect(r.x, r.y, S, S, act ? (two ? COL.red : COL.amber) : COL.frame, COL.slot);
+      this.text(String(i + 1), r.x + 2, r.y + 2, 1, COL.dim);
+      if (!it) continue;
+      if (it.kind === 'b') { const sp = playerSprites(it.type).corpse; this.blit(sp, r.x + (S - sp.w) / 2, r.y + (S - sp.h) / 2); continue; }
+      const isT = it.kind === 't' && (it.type === 'torch' || it.type === 'pro');
+      const sp = isT ? (me.torch && me.bat > 0 ? FLASH_ON : FLASH_OFF) : this.itemSprite(it);
+      this.blit(sp, r.x + Math.round((S - sp.w) / 2), r.y + Math.round((S - sp.h) / 2) - (isT ? 2 : 0));
+      if (isT) {
+        if (it.type === 'pro') this.text('PRO', r.x + S - 13, r.y + 2, 1, COL.amber);
+        const bc = me.bat > 50 ? COL.green : me.bat > 20 ? COL.amber : COL.red;
+        this.rect(r.x + 3, r.y + S - 5, S - 6, 2, rgb(30, 30, 30));
+        this.rect(r.x + 3, r.y + S - 5, Math.round((S - 6) * me.bat / 100), 2, bc);
+      }
+      if (it.kind === 't' && it.type === 'walkie') this.rect(r.x + S - 5, r.y + 3, 2, 2, me.walkie ? COL.green : rgb(60, 20, 20));
+      if (it.kind === 's' && g.heavy(it)) this.text('2M', r.x + S - 9, r.y + 2, 1, COL.amber);
+    }
+    // nome e azione dell'oggetto attivo
+    const ai = me.inv[me.slot] >= 0 ? g.items[me.inv[me.slot]] : null;
+    if (alive && ai) {
+      let lab = g.itemName(ai);
+      if (ai.kind === 's') lab += me.inShip ? ' - TOCCA: DEPOSITA' : ` ${ai.value}$`;
+      else if (ai.type === 'shovel') lab += ' - TOCCA: COLPISCI';
+      else if (ai.type === 'walkie') lab += me.walkie ? ' - ACCESO' : ' - SPENTO';
+      this.text(lab, (W - textW(lab)) / 2, y0 - 8, 1, ai.kind === 's' && me.inShip ? COL.green : COL.text);
+    }
     // scanner
     const ss = this.slots.scan;
     const ready = g.scanCd <= 0;
     this.frameRect(ss.x, ss.y, S, S, g.scan ? COL.cyan : ready ? COL.frame : COL.dim, COL.slot);
-    const sx = ss.x + Math.round((S - SCANNER.w) / 2), sy = ss.y + 3;
+    const sx = ss.x + Math.round((S - SCANNER.w) / 2), sy = ss.y + 2;
     this.blit(SCANNER, sx, sy);
     const sc = SCANNER_SCREEN, scx = sx + sc.x, scy = sy + sc.y;
     if (g.scan) {
       for (let j = 0; j < sc.h; j++) for (let i = 0; i < sc.w; i++)
         if (((i + j + Math.floor(t * 20)) % 4) < 2) this.px(scx + i, scy + j, COL.cyan);
     } else if (!ready) {
-      const n = String(Math.ceil(g.scanCd));
-      drawText(this.out, W, H, n, scx + (sc.w - textW(n)) / 2, scy, COL.amber, 1, null);
+      const nn = String(Math.ceil(g.scanCd));
+      drawText(this.out, W, H, nn, scx + (sc.w - textW(nn)) / 2, scy, COL.amber, 1, null);
     } else drawText(this.out, W, H, 'OK', scx + 1, scy, COL.green, 1, null);
 
-    // salute: la tuta si colora di rosso dal basso
-    const hsl = { x: x0 - S - gap, y: y0, w: S, h: S };
-    this.slots.hp = hsl;
-    const suit = playerSprites(me.id).front[0];
-    const lowHp = me.hp < 35;
-    this.frameRect(hsl.x, hsl.y, S, S, lowHp && Math.floor(t * 4) & 1 ? COL.red : COL.frame, COL.slot);
-    const dmgRows = Math.round(suit.h * (1 - me.hp / 100));
-    const sx0 = hsl.x + Math.round((S - suit.w) / 2), sy0 = hsl.y + Math.round((S - suit.h) / 2);
-    for (let j = 0; j < suit.h; j++) for (let i = 0; i < suit.w; i++) {
-      const k = j * suit.w + i;
-      if (!suit.m[k]) continue;
-      const hurt = suit.m[k] !== 2 && j >= suit.h - dmgRows;
-      this.px(sx0 + i, sy0 + j, hurt ? rgb(200 - (j & 1) * 40, 20, 20) : suit.m[k] === 2 ? rgb(8, 8, 10) : rgb(150, 155, 150));
+    if (alive && me.stam < g.STAM - 0.01) {
+      const bw = S * n + gap * (n - 1);
+      this.rect(x0, y0 - 14, bw, 2, rgb(30, 30, 30));
+      this.rect(x0, y0 - 14, Math.round(bw * me.stam / g.STAM), 2, me.exh ? COL.red : COL.text);
     }
     if (alive && me.latched >= 0) {
       const msg = 'TOCCA PIU VOLTE PER LIBERARTI!';
@@ -537,17 +668,12 @@ export class Renderer {
       this.frameRect(bx, 48, bw, 6, COL.text, COL.slot);
       this.rect(bx + 2, 50, Math.round((bw - 4) * Math.min(1, me.struggle)), 2, COL.cyan);
     }
-
-    if (alive && me.stam < g.STAM - 0.01) {
-      this.rect(x0, y0 - 14, S * 3 + gap * 2, 2, rgb(30, 30, 30));
-      this.rect(x0, y0 - 14, Math.round((S * 3 + gap * 2) * me.stam / g.STAM), 2, me.exh ? COL.red : COL.text);
-    }
     if (!alive) {
-      const s = g.players.size > 1 ? 'SEI MORTO - TOCCA PER CAMBIARE VISTA' : 'SEI MORTO';
-      this.text(s, (W - textW(s)) / 2, y0 - 12, 1, COL.red);
+      const s2 = g.players.size > 1 ? 'SEI MORTO - TOCCA PER CAMBIARE VISTA' : 'SEI MORTO';
+      this.text(s2, (W - textW(s2)) / 2, y0 - 12, 1, COL.red);
     }
     if (g.phase === 'leaving' && g.msg) this.text(g.msg, (W - textW(g.msg, 2)) / 2, H / 2 - 30, 2, COL.amber);
-    else if (g.bannerT > 0 && g.banner) this.text(g.banner, (W - textW(g.banner)) / 2, 22, 1, COL.amber);
+    else if (g.bannerT > 0 && g.banner) this.text(g.banner, (W - textW(g.banner)) / 2, 26, 1, COL.amber);
   }
 
   // ---------- jumpscare ----------

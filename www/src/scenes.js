@@ -267,3 +267,82 @@ function interior(r, g, t, ox, oy) {
     r.text(s, 10 + ox, 22 + i * 8 + oy, 1, i === 2 && landed ? rgb(80, 240, 130) : rgb(255, 190, 60));
   });
 }
+
+// ---------- LICENZIAMENTO ----------
+export const FIRED_LEN = 8.5;
+export function drawFired(r, g, t) {
+  const { W, H } = r;
+  const open = Math.max(0, Math.min(1, (t - 3) / 0.35));
+  const suck = Math.max(0, t - 3.2);
+  const shake = t > 3 && t < 6.5 ? 3 : 0;
+  const ox = Math.round((Math.random() - 0.5) * shake), oy = Math.round((Math.random() - 0.5) * shake);
+  // parete
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = (x - ox) % 32, py = (y - oy) % 24;
+    let c = 44;
+    if (px === 0 || py === 0) c = 30;
+    if ((px === 3 || px === 28) && (py === 3 || py === 20)) c = 80;
+    r.out[y * W + x] = rgb(c, c + 4, c + 10);
+  }
+  for (let y = 132; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = (x + y) % 4 === 0 || y === 132 ? 24 : 52;
+    r.px(x, y + oy, rgb(c, c + 3, c + 8));
+  }
+  // portellone a destra che si apre sullo spazio
+  const hx = W - 70, hw = 56, hy = 40, hh = 92;
+  for (let y = hy; y < hy + hh; y++) for (let x = hx; x < hx + hw; x++) {
+    const sx = x - hx, sy = y - hy;
+    const star = hash2(x, y, 77) < 0.03;
+    r.px(x + ox, y + oy, star ? rgb(220, 220, 240) : rgb(2, 2, 6));
+    // ante
+    const half = hw / 2 * (1 - open);
+    if (sx < half || sx >= hw - half) r.px(x + ox, y + oy, ((sx + sy) >> 2) & 1 ? rgb(230, 185, 40) : rgb(40, 38, 34));
+  }
+  r.rect(hx - 3 + ox, hy - 3 + oy, hw + 6, 3, rgb(110, 114, 120));
+  r.rect(hx - 3 + ox, hy + hh + oy, hw + 6, 3, rgb(110, 114, 120));
+  // linee di vento verso il portellone
+  if (suck > 0 && t < 6.8) for (let i = 0; i < 30; i++) {
+    const y = 40 + hash2(i, 1, 9) * 92, x = ((t * 400 + hash2(i, 2, 9) * W) % (hx - 10));
+    for (let k = 0; k < 10; k++) r.px(Math.round(x + k), Math.round(y), rgb(140, 140, 160));
+  }
+  // l'equipaggio viene risucchiato
+  const crew = [...g.players.values()];
+  crew.forEach((p, i) => {
+    const set = playerSprites(p.id);
+    const bx = 30 + i * 40;
+    const delay = i * 0.15;
+    const st = Math.max(0, suck - delay);
+    const x = bx + st * st * 260, y = 132 - 39 - (st > 0 ? Math.sin(st * 6 + i) * 10 + st * 6 : 0);
+    if (x > W + 40) return;
+    const spin = st > 0 ? Math.floor(t * 12 + i) & 3 : 0;
+    const sp = spin === 1 || spin === 3 ? set.corpse : set.side[0];
+    const sc = x > hx ? Math.max(1, Math.round(3 - (x - hx) / 25)) : 3;
+    blitScaled(r, sp, Math.round(x) + ox, Math.round(y + (3 - sc) * 10) + oy, sc, spin === 2 || spin === 3);
+    if (st === 0) r.text(p.name, bx + 6, y - 8, 1, rgb(200, 200, 200));
+  });
+  // allarme rosso
+  const on = t < 6.5 && Math.sin(t * 9) > 0;
+  if (on) for (let i = 0; i < W * H; i++) {
+    const c = r.out[i];
+    r.out[i] = rgb(Math.min(255, (c & 255) + 70), ((c >>> 8) & 255) * 0.6 | 0, ((c >>> 16) & 255) * 0.6 | 0);
+  }
+  // testo della Company
+  const lines = ['AVVISO DELLA COMPANY:', `QUOTA NON RAGGIUNTA (${g.total}/${g.quota}$).`, 'PROCEDURA DI LICENZIAMENTO AVVIATA.'];
+  const chars = Math.floor(t * 28);
+  let used = 0;
+  lines.forEach((l, i) => {
+    const s = l.slice(0, Math.max(0, chars - used));
+    used += l.length;
+    r.text(s, 10 + ox, 18 + i * 8 + oy, 1, i === 0 ? rgb(255, 60, 40) : rgb(255, 190, 60));
+  });
+  if (t > 6.6) {
+    const k = Math.min(1, (t - 6.6) / 0.5);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (k > BAYER[((y & 3) << 2) | (x & 3)]) r.out[y * W + x] = rgb(3, 3, 4);
+    const a = 'LA COMPANY VI RINGRAZIA', b = 'PER IL VOSTRO SACRIFICIO.', c2 = 'NUOVO EQUIPAGGIO IN ARRIVO...';
+    r.text(a, (W - textW(a, 2)) / 2, H / 2 - 22, 2, rgb(255, 190, 60));
+    r.text(b, (W - textW(b, 2)) / 2, H / 2 - 6, 2, rgb(255, 190, 60));
+    if (t > 7.4) r.text(c2, (W - textW(c2)) / 2, H / 2 + 18, 1, rgb(150, 150, 150));
+  }
+  r.rect(0, 0, W, 12, rgb(0, 0, 0));
+  r.rect(0, H - 12, W, 12, rgb(0, 0, 0));
+}

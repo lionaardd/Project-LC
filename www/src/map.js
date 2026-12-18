@@ -97,11 +97,46 @@ export function generate(seed, level) {
   }
 
   const far = others.slice().sort((a, b) => rd(b) - rd(a));
-  const nMon = Math.min(5, 1 + Math.ceil(level / 2));
+  const nMon = Math.min(6, 1 + Math.ceil(level / 2));
+  const pool = ['crawler', 'flea'];
+  if (level >= 2) pool.push('blind');
+  if (level >= 3) pool.push('statue');
+  // celle di corridoio lontane dalla nave
+  const corr = [];
+  for (let y = 2; y < MH - 2; y++) for (let x = 2; x < MW - 2; x++)
+    if (g[y * MW + x] === FLOOR && zone[y * MW + x] === 255 && Math.hypot(x - scx, y - scy) > 12) corr.push([x, y]);
   const monsters = [];
   for (let i = 0; i < nMon; i++) {
-    const rm = far[i % far.length];
-    monsters.push({ x: (rm.x + Math.floor(rm.w / 2)) * T + 4, y: (rm.y + Math.floor(rm.h / 2)) * T + 4 });
+    const kind = i === 0 ? 'crawler' : pool[Math.floor(r() * pool.length)];
+    if (kind === 'flea' && corr.length) {
+      const [x, y] = corr[Math.floor(r() * corr.length)];
+      monsters.push({ kind, x: x * T + 4, y: y * T + 4 });
+    } else {
+      const rm = far[i % far.length];
+      monsters.push({ kind, x: (rm.x + Math.floor(rm.w / 2)) * T + 4, y: (rm.y + Math.floor(rm.h / 2)) * T + 4 });
+    }
+  }
+  // mine nei corridoi
+  const mines = [];
+  for (let k = 0, tries = 0; k < Math.min(6, level + 1) && tries < 200 && corr.length; tries++) {
+    const [x, y] = corr[Math.floor(r() * corr.length)];
+    const mx = x * T + 4, my = y * T + 4;
+    if (mines.some(m => Math.hypot(m.x - mx, m.y - my) < 60)) continue;
+    mines.push({ x: mx, y: my, st: 0, t: 0 });
+    k++;
+  }
+  // torrette sul bordo delle stanze grandi, puntate verso il centro
+  const turrets = [];
+  if (level >= 2) {
+    const big = others.filter(rm => rm.w * rm.h >= 30).sort(() => r() - 0.5);
+    for (const rm of big.slice(0, Math.min(3, level - 1))) {
+      const side = Math.floor(r() * 4);
+      const tx = side === 0 ? rm.x : side === 1 ? rm.x + rm.w - 1 : rm.x + Math.floor(rm.w / 2);
+      const ty = side === 2 ? rm.y : side === 3 ? rm.y + rm.h - 1 : rm.y + Math.floor(rm.h / 2);
+      const x = tx * T + 4, y = ty * T + 4;
+      const base = Math.atan2((rm.y + rm.h / 2) * T - y, (rm.x + rm.w / 2) * T - x);
+      turrets.push({ x, y, base, a: base, st: 0, t: 0, ph: r() * 6 });
+    }
   }
 
   // lampade: alcune stanze illuminate, altre al buio
@@ -185,7 +220,7 @@ export function generate(seed, level) {
     seed, level, g, edge, zone, hazard, lamps, rooms, ship, doors, doorAt,
     shipCenter: { x: (ship.x + ship.w / 2) * T, y: (ship.y + ship.h / 2) * T },
     console: { x: consoleT.x * T + 4, y: consoleT.y * T + 4 },
-    spawns, items, monsters,
+    spawns, items, monsters, mines, turrets,
   };
 }
 

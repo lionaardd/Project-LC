@@ -3,25 +3,27 @@
 Horror co-op 2D per telefono, ispirato a Lethal Company. Grafica pixel a 1 bit, buio, torcia e audio sintetizzato.
 
 ## Come si gioca
-- Esplora la struttura, raccogli rottami e riportali alla **nave**. Hai tempo fino a mezzanotte.
-- Hai 3 giorni per raggiungere la **quota**. Se ce la fai, la quota sale; se non ce la fai, sei licenziato.
-- La **torcia** si scarica e si ricarica in nave. Attenzione: i mostri notano la luce puntata addosso.
-- **Correre fa rumore**, gli oggetti pesanti rallentano, lasciare cadere un oggetto fa rumore.
-- Hai 100 di salute (la tuta nella barra si colora di rosso). I mostri caricano, balzano e possono aggrapparsi: tocca ripetutamente per liberarti. Un compagno può aiutarti puntando la torcia sul mostro. In nave la salute si ricarica.
-- Porte a spinta (si aprono andandoci addosso, anche i mostri) e porte blindate a pulsante (i mostri non le aprono: chiudile alle tue spalle).
-- Alcune stanze sono illuminate: si vede meglio, ma anche i mostri ti vedono meglio.
-- La nave ha il pavimento blu, le strisce gialle e nere sulle uscite e le insegne EXIT verdi.
+- Esplora la struttura, raccogli rottami e riportali alla **nave** prima di mezzanotte. 3 giorni per la **quota**: se la manchi, la Company vi licenzia (fuori dalla camera stagna).
+- **Inventario a 4 slot.** La torcia è un oggetto: in mano fa il fascio, in tasca solo un alone. Gli oggetti pesanti (lingotto, corpi) si portano a due mani: niente cambio slot, niente corsa.
+- **Terminale della nave:** negozio della Company (torcia, torcia pro, walkie, pala) e decollo. I rottami depositati danno crediti.
+- **Salute senza barra:** la capisci dalla tuta insanguinata, dalla zoppia, dal sangue sullo schermo, dal battito e dal respiro. In nave guarisci.
+- **Corpi:** chi muore lascia il corpo. Riportalo alla nave o la Company vi multa.
+- **Mostri:**
+  - *Strisciante*: vede e sente, carica e si aggrappa (tocca ripetutamente per liberarti, un compagno può aiutarti con la torcia).
+  - *Statua*: si muove solo quando nessuno la guarda.
+  - *Cieco*: sente solo i rumori, anche la voce.
+  - *Pulce*: sta sul soffitto e ti cade in faccia.
+- **Trappole:** mine (scattano quando ci scendi sopra) e torrette con laser.
+- **Porte:** a spinta (anche i mostri) e blindate a pulsante (i mostri non le aprono).
 
-Comandi touch:
-- Levetta sinistra per muoverti (tirata fino in fondo = corri), levetta destra per puntare la torcia.
-- Tocca la torcia, l'oggetto in mano o lo scanner nella barra in basso per usarli.
-- Tocca un oggetto vicino per raccoglierlo. Tocca la console della nave due volte per decollare.
+Comandi touch: levetta sinistra muovi (in fondo = corri), levetta destra punta la torcia. Tocca uno slot per selezionarlo, toccalo di nuovo per usarlo, tienilo premuto per lasciarlo. Tocca gli oggetti vicini per raccoglierli.
 
-Comandi PC: WASD muovi, mouse mira, Shift corri, E o clic azione, F torcia, Q scanner, G lascia/deposita.
+Comandi PC: WASD muovi, mouse mira, Shift corri, E azione, 1-4 slot, R usa, G lascia, F torcia, Q scanner.
 
 ## Online
 Chi tocca **CREA STANZA** fa da host e ottiene un codice di 4 lettere. Gli altri lo inseriscono in **ENTRA**.
 La connessione è P2P (WebRTC tramite PeerJS): non c'è un server del gioco.
+**Chat vocale di prossimità**: le voci si sentono in base alla distanza, ovattate dietro muri e porte; i vivi non sentono i morti. Col walkie acceso vi sentite ovunque, come una radio. Il pulsante MIC in alto silenzia il microfono.
 
 ## Download
 - **Android**: APK nella pagina [Releases](../../releases/latest).

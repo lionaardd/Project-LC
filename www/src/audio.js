@@ -327,5 +327,50 @@ export const audio = {
   button(v = 0.15) { if (ctx) { tone(ctx.currentTime, 'square', 1200, 1200, 0.03, v, 0); tone(ctx.currentTime + 0.05, 'square', 900, 900, 0.04, v, 0); } },
   struggle(v = 0.2) { if (ctx) noise(ctx.currentTime, 0.06, v, (Math.random() - 0.5), 'bandpass', 300 + Math.random() * 400, 2); },
 
+  radio(on) { if (!ctx) return; const t = ctx.currentTime; noise(t, on ? 0.25 : 0.1, 0.15, 0, 'bandpass', 1800, 1.5, 0.005); tone(t, 'square', on ? 1400 : 900, on ? 1400 : 900, 0.05, 0.05, 0); },
+  swing(v = 0.4) { if (ctx) { const f = noise(ctx.currentTime, 0.18, v * 0.5, 0, 'bandpass', 600, 1.2, 0.02); f.frequency.exponentialRampToValueAtTime(2500, ctx.currentTime + 0.18); } },
+  thud(v = 0.6, p = 0) { if (!ctx) return; const t = ctx.currentTime; tone(t, 'sine', 130, 45, 0.16, v * 0.8, p, 0.002); noise(t, 0.06, v * 0.5, p, 'lowpass', 700, 1, 0.001); },
+  creak(v = 0.5, p = 0) {
+    if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(90, t); o.frequency.linearRampToValueAtTime(140, t + 0.5);
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 12;
+    const g = ctx.createGain(); env(g, t, 0.02, v * 0.3, 0.5);
+    const am = ctx.createOscillator(); am.frequency.value = 23; const ag = ctx.createGain(); ag.gain.value = v * 0.2; am.connect(ag); ag.connect(g.gain);
+    o.connect(f); f.connect(g); g.connect(dest(p)); o.start(t); am.start(t); o.stop(t + 0.6); am.stop(t + 0.6);
+  },
+  statueStep(v, p) { if (ctx) { const t = ctx.currentTime; tone(t, 'triangle', 220 + Math.random() * 60, 180, 0.05, v * 0.4, p, 0.001); noise(t, 0.03, v * 0.3, p, 'highpass', 2000, 1, 0.001); } },
+  sniff(v, p, fast) { if (!ctx) return; const t = ctx.currentTime; for (let k = 0; k < (fast ? 2 : 3); k++) noise(t + k * 0.12, 0.08, v * 0.6, p, 'bandpass', 1200 + Math.random() * 600, 3, 0.02); if (fast) tone(t, 'sawtooth', 70, 55, 0.3, v * 0.3, p, 0.05); },
+  mineClick(v = 0.5) { if (ctx) { const t = ctx.currentTime; tone(t, 'square', 2400, 2400, 0.02, v * 0.3, 0, 0.001); tone(t + 0.08, 'square', 3000, 3000, 0.02, v * 0.3, 0, 0.001); } },
+  boom(v = 1) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(t, 'sine', 80, 25, 1.4, v, 0, 0.003);
+    const f = noise(t, 1.2, v * 0.9, 0, 'lowpass', 2500, 0.7, 0.002); f.frequency.exponentialRampToValueAtTime(120, t + 1.2);
+    noise(t, 0.08, v * 0.6, 0, 'highpass', 1500, 0.7, 0.001);
+  },
+  tbeep(v = 0.5) { if (ctx) { const t = ctx.currentTime; for (let k = 0; k < 3; k++) tone(t + k * 0.12, 'square', 1700, 1700, 0.05, v * 0.25, 0, 0.002); } },
+  shot(v, p) { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.05, v * 0.6, p, 'bandpass', 1400, 0.8, 0.001); tone(t, 'square', 180, 60, 0.04, v * 0.3, p, 0.001); },
+  breath(v) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noise(t, 0.45, v, 0, 'bandpass', 700, 1.5, 0.15);
+    noise(t + 0.6, 0.55, v * 0.8, 0, 'bandpass', 500, 1.5, 0.2);
+  },
+  // licenziamento: allarme + risucchio
+  fired() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let k = 0; k < 6; k++) tone(t + k * 0.5, 'square', 660, 520, 0.35, 0.12, 0, 0.01);
+    const f = noise(t + 3.2, 2.5, 0.6, 0, 'lowpass', 300, 0.8, 0.05); f.frequency.exponentialRampToValueAtTime(5000, t + 4.2);
+    tone(t + 3.1, 'sine', 60, 30, 0.6, 0.6, 0, 0.003);
+  },
+  // voce via walkie: rumore di linea
+  squelch(v = 0.12) { if (ctx) noise(ctx.currentTime, 0.12, v, 0, 'bandpass', 2500, 2, 0.003); },
+
   ui() { if (ctx) tone(ctx.currentTime, 'square', 880, 880, 0.03, 0.06, 0); },
 };
+
+// accesso al contesto audio per la chat vocale
+export const audioCtx = () => ctx;
+export const audioOut = () => out;

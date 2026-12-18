@@ -207,3 +207,32 @@ export const HAND = S([
   '..wwwwww.',
   '...wwww..',
 ], P({ w: 'cfcfcf' }));
+
+// ---------- attrezzi ----------
+export const TOOL_SPR = {
+  torch: S(['......hh', 'bbbbbbhL', 'bkbkbbhL', 'bbbbbbhL', '......hh'], P({ b: '3c3e42', k: '18191b', h: '5a5f64', L: 'ffec96' })),
+  pro: S(['.......hhh', 'yyyyyyyhhL', 'ykykyyyhhL', 'yyyyyyyhhL', '.......hhh'], P({ y: 'c9a227', k: '5a4a10', h: '6a7078', L: 'fff6c8' })),
+  walkie: S(['a....', 'a....', 'bbbbb', 'bgggb', 'bgggb', 'brbkb', 'bbbbb', 'bkbkb', 'bbbbb'], P({ a: '202020', b: '2c2c30', g: '3a6a4a', r: 'd03020', k: '111111' })),
+  shovel: S(['......mm', '.....mmm', '....wmm.', '...w....', '..w.....', '.w......', 'hw......', 'hh......'], P({ m: '9aa0a6', w: '7a5030', h: '3a3a3a' })),
+};
+
+// ---------- altri mostri ----------
+export const STATUE = [
+  S(['..sss..', '.sSSSs.', '.sk.ks.', '.sSSSs.', '..sSs..', '.sssss.', 'sSsSsSs', '.sSSSs.', '..cSc..', '..c.c..', '.cc.cc.', 'ss...ss'],
+    P({ s: 'd8d0c0', S: 'a8a090', k: '101010', c: '8a8a8a' })),
+  S(['..sss..', '.sSSSs.', '.sk.ks.', '.sSSSs.', '..sSs..', 'ssssss.', '.sSsSsS', '.sSSSs.', '..cSc..', '..c.c..', '..c..cc', '.ss...s'],
+    P({ s: 'd8d0c0', S: 'a8a090', k: '101010', c: '8a8a8a' })),
+];
+export const BLIND = [
+  S(['....dddddd....', '..ddSSSSSSdd..', '.dSSSSSSSSSSd.', 'dSSnnSSSSnnSSd', 'dSSSSSSSSSSSSd', 'dSStttttttSSSd', '.dSSmmmmmmSSd.', '..ddSSSSSSdd..', '.d.d..dd..d.d.', 'd..d......d..d'],
+    P({ d: '3a2c34', S: '6e5866', n: '1a1014', t: 'e6dcc8', m: '2a0810' })),
+  S(['....dddddd....', '..ddSSSSSSdd..', '.dSSSSSSSSSSd.', 'dSSnnSSSSnnSSd', 'dSSSSSSSSSSSSd', 'dSStttttttSSSd', '.dSSmmmmmmSSd.', '..ddSSSSSSdd..', '..dd..dd..dd..', '.d..d....d..d.'],
+    P({ d: '3a2c34', S: '6e5866', n: '1a1014', t: 'e6dcc8', m: '2a0810' })),
+];
+export const FLEA = [
+  S(['k.k.k.k', '.kgggk.', 'kgGeGgk', '.kgggk.', 'k.k.k.k'], P({ k: '1a1a14', g: '6a7a30', G: '4a5a20', e: 'ff3030' }), 'e'),
+  S(['.k.k.k.', 'kkgggkk', '.gGeGg.', 'kkgggkk', '.k.k.k.'], P({ k: '1a1a14', g: '6a7a30', G: '4a5a20', e: 'ff3030' }), 'e'),
+];
+// mina e torretta
+export const MINE = S(['.ggg.', 'gGGGg', 'gG.Gg', 'gGGGg', '.ggg.'], P({ g: '5a5e64', G: '3a3e44' }));
+export const TURRET = S(['.bbbbb.', 'bBBBBBb', 'bB.k.Bb', 'bBBBBBb', '.bbbbb.', '.b...b.'], P({ b: '7a7e84', B: '4a4e54', k: '101010' }));

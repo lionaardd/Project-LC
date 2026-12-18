@@ -19,7 +19,10 @@ edit(`${A}/build.gradle`, s => s
   .replace(/versionName "[^"]*"/, `versionName "${vName}"`));
 
 edit(`${A}/src/main/AndroidManifest.xml`, s => s
-  .replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"'));
+  .replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"')
+  // microfono per la chat vocale di prossimità
+  .replace('<uses-permission android:name="android.permission.INTERNET" />',
+    '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-permission android:name="android.permission.VIBRATE" />'));
 
 edit(`${A}/src/main/res/values/styles.xml`, s => s
   .replace('<item name="windowNoTitle">true</item>', '<item name="windowNoTitle">true</item>\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowBackground">@android:color/black</item>')

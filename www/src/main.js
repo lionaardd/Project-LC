@@ -3,6 +3,8 @@ import { Input } from './input.js';
 import { Game } from './game.js';
 import { audio } from './audio.js';
 import { hostRoom, joinRoom } from './net.js';
+import { voice } from './voice.js';
+import { TOOLS, TOOL_KEYS } from './data.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -12,7 +14,7 @@ const MAX_PLAYERS = 6;
 const renderer = new Renderer($('#screen'));
 const input = new Input($('#touch'), (x, y) => renderer.toCanvas(x, y));
 input.onTap = (x, y) => (game ? game.tap(x, y) : false);
-let game = null, session = null, hostStart = null;
+let game = null, session = null, hostStart = null, roster = [], myId = 0;
 
 try { $('#name').value = localStorage.getItem('plc-name') || ''; } catch (_) { }
 
@@ -41,13 +43,73 @@ function renderRoster(roster) {
 function startGame(opts) {
   show(null);
   input.setVisible(true);
-  game = new Game({ ...opts, renderer, input });
+  game = new Game({ ...opts, renderer, input, onTerminal: openTerminal });
   window.__plc = game;
+  $('#mic').classList.toggle('hidden', !opts.net || transport !== 'peer');
+  if (opts.net && transport === 'peer' && session && session.peer) {
+    voice.start(session.peer).then(() => { syncVoice(); updateMicBtn(); });
+  }
 }
+
+// ---------- chat vocale ----------
+const idOfPid = pid => { const r = roster.find(r => r.pid === pid); return r ? r.id : -1; };
+function syncVoice() {
+  if (!voice.enabled) return;
+  // chiama solo chi ha un id più alto del mio, per non duplicare le chiamate
+  voice.connectTo(roster.filter(r => r.id > myId && r.pid).map(r => r.pid));
+}
+function updateMicBtn() {
+  const b = $('#mic');
+  b.textContent = !voice.micOk ? 'NO MIC' : voice.muted ? 'MIC OFF' : 'MIC';
+  b.classList.toggle('off', !voice.micOk || voice.muted);
+}
+$('#mic').addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  if (!voice.micOk) return;
+  voice.setMuted(!voice.muted); updateMicBtn();
+});
+
+// ---------- terminale della nave ----------
+let termOpen = false, launchArm = 0, termAt = 0;
+function openTerminal() {
+  if (!game || !game.me || !game.me.alive) return;
+  termOpen = true; launchArm = 0; termAt = performance.now();
+  const box = $('#tshop');
+  box.innerHTML = '';
+  for (const k of TOOL_KEYS) {
+    const b = document.createElement('button');
+    b.dataset.buy = k;
+    b.textContent = `${TOOLS[k].n} - ${TOOLS[k].price}`;
+    box.appendChild(b);
+  }
+  $('#tlaunch').textContent = 'DECOLLA';
+  $('#term').classList.remove('hidden');
+  refreshTerminal();
+}
+function closeTerminal() { termOpen = false; $('#term').classList.add('hidden'); }
+function refreshTerminal() {
+  if (!termOpen || !game) return;
+  $('#tcred').textContent = `CREDITI: ${game.credits}   QUOTA: ${game.total + game.gain}/${game.quota}$`;
+  for (const b of document.querySelectorAll('#tshop button')) b.disabled = game.credits < TOOLS[b.dataset.buy].price;
+  const me = game.me;
+  if (!me || !me.alive || !me.inShip || game.phase !== 'play') closeTerminal();
+}
+$('#term').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  // ignora il "click fantasma" del tocco che ha aperto il terminale
+  if (!b || !game || performance.now() - termAt < 400) return;
+  audio.ui();
+  if (b.dataset.buy) game.buy(b.dataset.buy);
+  else if (b.id === 'tlaunch') {
+    if (launchArm > performance.now()) { game.launch(); closeTerminal(); }
+    else { launchArm = performance.now() + 3000; b.textContent = 'CONFERMI? TOCCA DI NUOVO'; }
+  } else if (b.id === 'tclose') closeTerminal();
+});
 
 function exitToMenu(reason) {
   const s = session;
   session = null; hostStart = null;
+  voice.stop(); closeTerminal(); $('#mic').classList.add('hidden');
   if (game) { game.destroy(); game = null; }
   if (s) s.close();
   input.setVisible(false);
@@ -63,19 +125,21 @@ function randCode() {
 }
 
 function startSolo() {
-  startGame({ isHost: true, net: null, localId: 0, roster: [{ id: 0, name: getName() }] });
+  myId = 0; roster = [{ id: 0, name: getName() }];
+  startGame({ isHost: true, net: null, localId: 0, roster });
   game.startDay();
 }
 
 function startHost() {
   const code = params.get('code') || randCode();
-  const roster = [{ id: 0, name: getName() }];
+  myId = 0;
+  roster = [{ id: 0, name: getName(), pid: transport === 'peer' ? 'projlc-' + code : null }];
   const byKey = new Map();
   let nextId = 1;
   setMsg('CREAZIONE STANZA...');
   const pushRoster = () => {
     session.broadcast({ t: 'roster', roster });
-    if (game) game.setRoster(roster); else renderRoster(roster);
+    if (game) { game.setRoster(roster); syncVoice(); } else renderRoster(roster);
   };
   session = hostRoom(transport, code, {
     onOpen() {
@@ -95,7 +159,7 @@ function startHost() {
         if (roster.length >= MAX_PLAYERS) { session.sendTo(key, { t: 'full' }); return; }
         const id = nextId++;
         byKey.set(key, id);
-        roster.push({ id, name: clean(msg.name) });
+        roster.push({ id, name: clean(msg.name), pid: transport === 'peer' ? key : null });
         session.sendTo(key, { t: 'welcome', id });
         pushRoster();
         if (game) { session.sendTo(key, { t: 'start' }); session.sendTo(key, game.dayMsg()); }
@@ -124,7 +188,7 @@ function startJoin() {
   const code = ($('#code').value || '').toUpperCase().trim();
   if (code.length !== 4) { setMsg('IL CODICE HA 4 LETTERE'); return; }
   setMsg('CONNESSIONE...');
-  let myId = null, roster = [];
+  myId = null; roster = [];
   session = joinRoom(transport, code, {
     onOpen() { session.send({ t: 'hello', name: getName() }); },
     onError(e) { exitToMenu(e === 'notfound' ? 'STANZA NON TROVATA' : e === 'timeout' ? 'TIMEOUT: HOST NON RAGGIUNGIBILE' : 'ERRORE RETE: ' + e); },
@@ -137,7 +201,7 @@ function startJoin() {
         $('#bstart').classList.add('hidden');
         $('#lmsg').textContent = "IN ATTESA DELL'HOST...";
       } else if (msg.t === 'full') exitToMenu('STANZA PIENA');
-      else if (msg.t === 'roster') { roster = msg.roster; if (game) game.setRoster(roster); else renderRoster(roster); }
+      else if (msg.t === 'roster') { roster = msg.roster; if (game) { game.setRoster(roster); syncVoice(); } else renderRoster(roster); }
       else if (msg.t === 'start') { if (!game) startGame({ isHost: false, net: session, localId: myId, roster }); }
       else if (game) game.onHostMsg(msg);
     },
@@ -166,7 +230,9 @@ function frame(t) {
   last = t;
   input.poll();
   if (game) {
+    if (voice.enabled && game.me) { game.me.talk = game.me.alive && voice.speaking(); voice.update(game, idOfPid); }
     game.update(dt);
+    if (termOpen) refreshTerminal();
     if (input.consume('exit') && confirm('Uscire dalla partita?')) exitToMenu();
   } else renderer.menu(t / 1000);
   requestAnimationFrame(frame);

@@ -31,6 +31,7 @@ function peerHost(code, h) {
     c.on('error', bye);
   });
   return {
+    peer, pid: PREFIX + code,
     broadcast(m) { for (const c of conns.values()) if (c.open) c.send(m); },
     sendTo(k, m) { const c = conns.get(k); if (c && c.open) c.send(m); },
     close() { closed = true; try { peer.destroy(); } catch (_) { } },
@@ -54,6 +55,7 @@ function peerJoin(code, h) {
     else if (!opened) h.onError(e.type);
   });
   return {
+    peer, get pid() { return peer.id; },
     send(m) { if (conn && conn.open) conn.send(m); },
     close() { closed = true; clearTimeout(to); try { peer.destroy(); } catch (_) { } },
   };

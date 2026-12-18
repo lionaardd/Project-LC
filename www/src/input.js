@@ -6,7 +6,7 @@ export class Input {
     this.mx = 0; this.my = 0; this.running = false;
     this.aim = { active: false, x: 0, y: 0 };
     this.mouse = { x: 0, y: 0, t: -1e9 };
-    this.q = new Set(); this.keys = new Set();
+    this.q = new Set(); this.keys = new Set(); this.pending = new Map();
     this.sticks = {
       L: { id: null, ox: 0, oy: 0, x: 0, y: 0, el: root.querySelector('#joyL') },
       R: { id: null, ox: 0, oy: 0, x: 0, y: 0, el: root.querySelector('#joyR') },
@@ -21,6 +21,8 @@ export class Input {
       if (k === 'f') this.q.add('torch');
       if (k === 'q') this.q.add('scan');
       if (k === 'g') this.q.add('hand');
+      if (k === 'r') this.q.add('use');
+      if (k >= '1' && k <= '4') this.q.add('slot' + (+k - 1));
       if (k === 'escape') this.q.add('exit');
     });
     addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
@@ -44,7 +46,9 @@ export class Input {
     e.preventDefault();
     const c = this.toCanvas(e.clientX, e.clientY);
     if (e.pointerType === 'mouse') { this.mouse = { x: c.x, y: c.y, t: performance.now() }; }
-    if (this.onTap && this.onTap(c.x, c.y)) return;
+    const res = this.onTap ? this.onTap(c.x, c.y) : false;
+    if (res && typeof res === 'object') { this.pending.set(e.pointerId, { res, t0: performance.now(), fired: false }); return; }
+    if (res) return;
     if (e.pointerType === 'mouse') return;
     const st = e.clientX < innerWidth / 2 ? this.sticks.L : this.sticks.R;
     if (st.id !== null) return;
@@ -73,6 +77,8 @@ export class Input {
   }
 
   up(e) {
+    const pd = this.pending.get(e.pointerId);
+    if (pd) { this.pending.delete(e.pointerId); if (!pd.fired) pd.res.tap(); }
     for (const st of Object.values(this.sticks)) {
       if (st.id !== e.pointerId) continue;
       st.id = null; st.x = st.y = 0;
@@ -81,6 +87,13 @@ export class Input {
   }
 
   poll() {
+    // pressione lunga sugli slot = lascia l'oggetto
+    for (const pd of this.pending.values()) {
+      if (!pd.fired && performance.now() - pd.t0 > 450) {
+        pd.fired = true; pd.res.hold();
+        try { navigator.vibrate && navigator.vibrate(25); } catch (_) { }
+      }
+    }
     const L = this.sticks.L, R = this.sticks.R, k = this.keys;
     let x = L.x, y = L.y;
     if (k.has('a') || k.has('arrowleft')) x -= 1;
