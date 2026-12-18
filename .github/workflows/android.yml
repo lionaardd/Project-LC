@@ -1,8 +1,11 @@
 name: Android APK
 
+# Ogni push su main che tocca il gioco ricompila l'APK.
+# La release usa la versione di package.json: alzala per creare una nuova release.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['www/**', 'assets/**', 'scripts/**', 'package.json', 'capacitor.config.json', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -31,9 +34,11 @@ jobs:
       - name: Installa dipendenze
         run: npm ci
 
+      - name: Versione
+        run: echo "VERSION_NAME=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
       - name: Genera progetto Android
         env:
-          VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dev' }}
           VERSION_CODE: ${{ github.run_number }}
         run: |
           npx cap add android
@@ -65,8 +70,14 @@ jobs:
           path: ProjectLC.apk
 
       - name: Pubblica release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VERSION_NAME }}
+          name: Project LC v${{ env.VERSION_NAME }}
+          target_commitish: ${{ github.sha }}
           files: ProjectLC.apk
-          generate_release_notes: true
+          overwrite_files: true
+          make_latest: true
+          body: |
+            Scarica **ProjectLC.apk** dal telefono e installalo (la prima volta consenti "Installa app sconosciute").
+            Build ${{ github.run_number }} · ${{ github.sha }}
