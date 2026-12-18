@@ -1,10 +1,10 @@
 // Cambia VERSION a ogni release per forzare l'aggiornamento della PWA
-const VERSION = 'plc-0.1.0';
+const VERSION = 'plc-0.2.0';
 const ASSETS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/peerjs.min.js',
   'src/main.js', 'src/game.js', 'src/render.js', 'src/map.js', 'src/light.js', 'src/audio.js',
   'src/input.js', 'src/net.js', 'src/font.js', 'src/sprites.js', 'src/data.js', 'src/rng.js',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png', 'img/scare.png',
 ];
 
 self.addEventListener('install', e => {

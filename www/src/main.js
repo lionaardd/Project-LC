@@ -10,7 +10,8 @@ const transport = params.get('net') === 'local' ? 'local' : 'peer';
 const MAX_PLAYERS = 6;
 
 const renderer = new Renderer($('#screen'));
-const input = new Input($('#touch'));
+const input = new Input($('#touch'), (x, y) => renderer.toCanvas(x, y));
+input.onTap = (x, y) => (game ? game.tap(x, y) : false);
 let game = null, session = null, hostStart = null;
 
 try { $('#name').value = localStorage.getItem('plc-name') || ''; } catch (_) { }

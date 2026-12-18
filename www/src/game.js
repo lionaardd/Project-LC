@@ -1,8 +1,10 @@
-import { generate, T, SHIP, CONSOLE, WALL, tileAt, bfs, los, monsterPass } from './map.js';
+import { generate, T, MW, MH, SHIP, CONSOLE, WALL, tileAt, bfs, los, monsterPass } from './map.js';
 import { SCRAP, START_QUOTA, DAY_LEN } from './data.js';
 import { audio } from './audio.js';
 
 const WALK = 34, RUN = 56, STAM = 2.6, NET_DT = 1 / 15, R = 2.9;
+const SCAN_CD = 5, SCAN_DUR = 3.2, SCAN_R = 130, SCARE_LEN = 1.7, REACH = 16;
+const LAMP_R = { fluo: 66, sodium: 60, emerg: 56, exit: 30 };
 const W_ST = 0, I_ST = 1, C_ST = 2; // wander / investigate / chase
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -13,12 +15,13 @@ export class Game {
   constructor(o) {
     this.isHost = o.isHost; this.net = o.net; this.localId = o.localId;
     this.r = o.renderer; this.input = o.input;
-    this.STAM = STAM;
+    this.STAM = STAM; this.DAY_LEN = DAY_LEN; this.SCARE_LEN = SCARE_LEN;
+    this.time = 0; this.scan = null; this.scare = 0; this.prompt = null; this.litT = null;
     this.players = new Map(); this.items = []; this.monsters = []; this.map = null;
     this.day = 1; this.quota = START_QUOTA; this.total = 0; this.gain = 0; this.cycle = 0;
     this.phase = 'wait'; this.clock = 0; this.phaseT = 0; this.msg = ''; this.banner = ''; this.bannerT = 0;
     this.netT = 0; this.outEv = []; this.noises = []; this.floats = [];
-    this.scanT = 0; this.scanCd = 0; this.launchArm = 0; this.spect = null;
+    this.scanCd = 0; this.launchArm = 0; this.spect = null;
     this.fear = 0; this.hbT = 0; this.shake = 0; this.hint = ''; this.lostAll = false;
     this.setRoster(o.roster || []);
     audio.ambientStart();
@@ -101,6 +104,8 @@ export class Game {
     this.map = generate(d.seed, d.cycle * 3 + d.day);
     this.items = this.map.items.map(i => ({ ...i }));
     this.r.buildBase(this.map);
+    this.computeLit();
+    this.scan = null; this.scare = 0;
     if (!this.isHost) this.monsters = [];
     let k = 0;
     for (const id of d.ids || [...this.players.keys()]) {
@@ -115,6 +120,23 @@ export class Game {
     this.spect = null;
     this.input.clear();
   }
+
+  // celle illuminate dalle lampade: lì i mostri ti vedono da più lontano
+  computeLit() {
+    const m = this.map, lit = new Uint8Array(MW * MH);
+    for (const l of m.lamps) {
+      if (l.type === 'exit') continue;
+      const r = LAMP_R[l.type] * 0.7, tr = Math.ceil(r / T), lx = Math.floor(l.x / T), ly = Math.floor(l.y / T);
+      for (let ty = ly - tr; ty <= ly + tr; ty++) for (let tx = lx - tr; tx <= lx + tr; tx++) {
+        if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue;
+        const cx = tx * T + 4, cy = ty * T + 4;
+        if (Math.hypot(cx - l.x, cy - l.y) <= r && los(m, l.x, l.y, cx, cy)) lit[ty * MW + tx] = 1;
+      }
+    }
+    this.litT = lit;
+  }
+
+  isLit(p) { return !!this.litT && this.litT[Math.floor(p.y / T) * MW + Math.floor(p.x / T)] === 1; }
 
   beginLeave(msg, lost = false) {
     if (this.phase !== 'play') return;
@@ -166,20 +188,20 @@ export class Game {
       const n = SCRAP[this.items[p.carry].type].n;
       return p.inShip ? { k: 'dep', label: `DEPOSITA ${n}` } : { k: 'drop', label: `LASCIA ${n}` };
     }
-    let best = null, bd = 12;
+    let best = null, bd = REACH;
     for (const it of this.items) {
       if (it.state !== 0) continue;
       const d = Math.hypot(it.x - p.x, it.y - p.y);
       if (d < bd) { bd = d; best = it; }
     }
     if (best) return { k: 'pick', id: best.id, label: `PRENDI ${SCRAP[best.type].n}` };
-    if (dist(p, this.map.console) < 14)
-      return { k: 'launch', label: this.launchArm > 0 ? 'TOCCA ANCORA PER DECOLLARE' : 'DECOLLA' };
+    if (dist(p, this.map.console) < 18)
+      return { k: 'launch', label: this.launchArm > 0 ? 'ANCORA PER DECOLLARE' : 'DECOLLA' };
     return null;
   }
 
-  doAction(p) {
-    const a = this.actionFor(p);
+  doAction(p, forced) {
+    const a = forced || this.actionFor(p);
     if (!a) return;
     if (a.k === 'launch' && this.launchArm <= 0) { this.launchArm = 2.5; audio.ui(); return; }
     if (this.isHost) this.handleAction(p.id, a);
@@ -234,7 +256,11 @@ export class Game {
       case 'death': {
         const p = this.players.get(e.id);
         if (p) { p.alive = false; p.x = p.tx = e.x; p.y = p.ty = e.y; p.carry = -1; }
-        if (e.id === this.localId) { audio.death(1); this.shake = 1; }
+        if (e.id === this.localId) {
+          this.scare = SCARE_LEN; this.shake = 1;
+          audio.jumpscare();
+          try { navigator.vibrate && navigator.vibrate([300, 60, 500]); } catch (_) { }
+        }
         else { const v = near(e.x, e.y, 220); if (v) audio.death(0.15 + v * 0.5); }
         break;
       }
@@ -367,24 +393,31 @@ export class Game {
     }
 
     this.sounds(dt);
-    this.scanT = Math.max(0, this.scanT - dt);
+    this.time += dt;
+    this.scare = Math.max(0, this.scare - dt);
     this.scanCd = Math.max(0, this.scanCd - dt);
+    this.updateScan(dt);
     this.launchArm = Math.max(0, this.launchArm - dt);
     this.bannerT = Math.max(0, this.bannerT - dt);
     this.shake = this.phase === 'leaving' ? 0.5 : Math.max(0, this.shake - dt);
     for (const f of this.floats) { f.t -= dt; f.y -= dt * 8; }
     this.floats = this.floats.filter(f => f.t > 0);
 
-    if (me && !me.alive) this.hint = this.players.size > 1 ? 'SEI MORTO - AZIONE: CAMBIA VISTA' : 'SEI MORTO';
-    else { const a = this.actionFor(me); this.hint = a ? a.label : ''; }
+    this.prompt = null;
+    if (me && me.alive) {
+      const a = this.actionFor(me);
+      if (a && a.k === 'pick') { const it = this.items[a.id]; this.prompt = { k: 'pick', x: it.x, y: it.y, label: a.label.replace('PRENDI ', '') }; }
+      else if (a && a.k === 'launch') this.prompt = { k: 'launch', x: this.map.console.x, y: this.map.console.y, label: a.label };
+    }
 
     this.r.draw(this);
   }
 
   updateLocal(p, dt) {
     const inp = this.input;
-    if (inp.consume('torch') && p.alive) { p.torch = !p.torch; audio.torch(); }
-    if (inp.consume('scan') && p.alive && this.scanCd <= 0) { this.scanT = 2.2; this.scanCd = 3; audio.scan(); }
+    if (inp.consume('torch') && p.alive) this.toggleTorch(p);
+    if (inp.consume('scan') && p.alive) this.startScan();
+    if (inp.consume('hand') && p.alive && p.carry >= 0) this.doAction(p, this.handAction(p));
     const act = inp.consume('action');
     if (!p.alive) { p.moving = false; if (act) this.cycleSpect(); return; }
     if (this.phase !== 'play') { p.moving = false; p.run = false; return; }
@@ -404,13 +437,76 @@ export class Game {
       this.move(p, mx * sp * dt, my * sp * dt, false);
       const d = Math.hypot(p.x - ox, p.y - oy);
       p.anim += d; p.stepAcc += d;
-      p.a = lerpA(p.a, Math.atan2(my, mx), Math.min(1, dt * 10));
       if (p.stepAcc > (p.run ? 11 : 9)) { p.stepAcc = 0; audio.step(p.run ? 0.2 : 0.1, 0); }
     }
+    // mira: levetta destra > mouse > direzione di marcia
+    if (inp.aim.active) p.a = lerpA(p.a, Math.atan2(inp.aim.y, inp.aim.x), Math.min(1, dt * 18));
+    else if (inp.mouseRecent) {
+      const sx = p.x - this.r.cx, sy = p.y - 3 - this.r.cy;
+      p.a = lerpA(p.a, Math.atan2(inp.mouse.y - sy, inp.mouse.x - sx), Math.min(1, dt * 18));
+    } else if (p.moving) p.a = lerpA(p.a, Math.atan2(my, mx), Math.min(1, dt * 10));
     p.inShip = this.inShip(p);
     if (p.torch) p.bat = Math.max(0, p.bat - dt * 0.9);
     if (p.inShip) p.bat = Math.min(100, p.bat + dt * 12);
     if (act) this.doAction(p);
+  }
+
+  toggleTorch(p) { p.torch = !p.torch; audio.torch(); }
+
+  handAction(p) {
+    if (p.carry < 0) return null;
+    return { k: this.inShip(p) ? 'dep' : 'drop' };
+  }
+
+  startScan() {
+    if (this.scanCd > 0 || this.phase !== 'play') return;
+    this.scanCd = SCAN_CD;
+    this.scan = { t: 0, r: 0, left: SCAN_DUR };
+    for (const it of this.items) it.scanned = false;
+    for (const m of this.monsters) m.scanned = false;
+    audio.scanEerie();
+  }
+
+  updateScan(dt) {
+    const s = this.scan;
+    if (!s) return;
+    s.t += dt; s.left -= dt;
+    s.r = Math.min(1, s.t / 0.8) * SCAN_R;
+    const o = this.viewTarget();
+    for (const it of this.items) if (!it.scanned && it.state === 0 && Math.hypot(it.x - o.x, it.y - o.y) <= s.r) { it.scanned = true; audio.ping(0.05); }
+    for (const m of this.monsters) if (!m.scanned && Math.hypot(m.x - o.x, m.y - o.y) <= s.r) m.scanned = true;
+    if (s.left <= 0) this.scan = null;
+  }
+
+  // tocco sullo schermo (coordinate canvas): hotbar, oggetti nel mondo, console
+  tap(x, y) {
+    const me = this.me;
+    if (!me || this.phase === 'wait') return false;
+    const sl = this.r.slots, inR = r => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+    if (!me.alive) {
+      if (this.scare > 0) return true;
+      if (y > 20) { this.cycleSpect(); return true; }
+      return false;
+    }
+    if (inR(sl.torch)) { this.toggleTorch(me); return true; }
+    if (inR(sl.scan)) { this.startScan(); return true; }
+    if (inR(sl.hand)) { if (me.carry >= 0) this.doAction(me, this.handAction(me)); return true; }
+    if (this.phase !== 'play') return false;
+    const wx = x + this.r.cx, wy = y + this.r.cy;
+    // oggetto toccato (entro portata)
+    let best = null, bd = 13;
+    for (const it of this.items) {
+      if (it.state !== 0 || Math.hypot(it.x - me.x, it.y - me.y) > REACH + 4) continue;
+      const d = Math.hypot(it.x - wx, it.y - wy);
+      if (d < bd) { bd = d; best = it; }
+    }
+    if (best && me.carry < 0) { this.doAction(me, { k: 'pick', id: best.id }); return true; }
+    const c = this.map.console;
+    if (Math.hypot(c.x - wx, c.y - wy) < 14 && dist(me, c) < 22) {
+      this.doAction(me, { k: 'launch', label: '' });
+      return true;
+    }
+    return false;
   }
 
   sim(dt) {
@@ -485,7 +581,8 @@ export class Game {
         const ang = Math.abs(angDiff(p.a, Math.atan2(m.y - p.y, m.x - p.x)));
         const lit = p.torch && p.bat > 0 && d < 105 && ang < 0.5;
         const chasing = m.st === C_ST && m.tgt === p.id && d < 75;
-        if ((d < 50 || lit || chasing) && los(map, m.x, m.y, p.x, p.y) && d < sd) { sd = d; seen = p; }
+        const inLight = d < 95 && this.isLit(p);
+        if ((d < 50 || lit || chasing || inLight) && los(map, m.x, m.y, p.x, p.y) && d < sd) { sd = d; seen = p; }
       }
       if (seen) {
         if (m.st !== C_ST) this.emit({ e: 'alert', i: m.id });

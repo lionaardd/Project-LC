@@ -207,5 +207,59 @@ export const audio = {
     tone(t, 'sawtooth', 300, 40, 1, v * 0.4, 0, 0.01);
   },
 
+  // scanner: discesa sub, cluster dissonante con battimenti, eco che si spegne
+  scanEerie() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const dl = ctx.createDelay(1); dl.delayTime.value = 0.23;
+    const fb = ctx.createGain(); fb.gain.value = 0.45;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+    dl.connect(fb); fb.connect(lp); lp.connect(dl);
+    const wet = ctx.createGain(); wet.gain.value = 0.6; dl.connect(wet); wet.connect(out);
+    const bus = ctx.createGain(); bus.connect(out); bus.connect(dl);
+    const sub = ctx.createOscillator(); sub.type = 'sine';
+    sub.frequency.setValueAtTime(90, t); sub.frequency.exponentialRampToValueAtTime(32, t + 1.4);
+    const sg = ctx.createGain(); env(sg, t, 0.02, 0.35, 1.4); sub.connect(sg); sg.connect(bus);
+    sub.start(t); sub.stop(t + 1.6);
+    const trem = ctx.createOscillator(); trem.frequency.value = 7;
+    const tg = ctx.createGain(); tg.gain.value = 0.02; trem.connect(tg);
+    for (const f of [1318, 1396, 1479, 987]) {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f * 1.06, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.6);
+      const g = ctx.createGain(); env(g, t, 0.15, 0.03, 1.6); tg.connect(g.gain);
+      o.connect(g); g.connect(bus); o.start(t); o.stop(t + 2);
+    }
+    trem.start(t); trem.stop(t + 2);
+    const fl = noise(t, 0.9, 0.12, 0, 'bandpass', 400, 3, 0.4);
+    fl.frequency.exponentialRampToValueAtTime(5000, t + 1.2);
+    setTimeout(() => { try { bus.disconnect(); dl.disconnect(); fb.disconnect(); } catch (_) { } }, 5000);
+  },
+
+  ping(v = 0.05) { if (ctx) tone(ctx.currentTime, 'sine', 1760, 1700, 0.12, v, 0, 0.002); },
+
+  // jumpscare: urlo distorto + boato + rumore
+  jumpscare() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const ws = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 12); }
+    ws.curve = curve;
+    const g = ctx.createGain(); env(g, t, 0.005, 0.7, 1.5);
+    ws.connect(g); g.connect(out);
+    for (const [f1, f2, ty] of [[1400, 300, 'sawtooth'], [1460, 290, 'square'], [720, 160, 'sawtooth'], [2100, 600, 'sawtooth']]) {
+      const o = ctx.createOscillator(); o.type = ty;
+      o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + 1.3);
+      const vib = ctx.createOscillator(); vib.frequency.value = 23;
+      const vg = ctx.createGain(); vg.gain.value = f1 * 0.04; vib.connect(vg); vg.connect(o.frequency);
+      const og = ctx.createGain(); og.gain.value = 0.25;
+      o.connect(og); og.connect(ws); o.start(t); vib.start(t); o.stop(t + 1.6); vib.stop(t + 1.6);
+    }
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const sg = ctx.createGain(); env(sg, t, 0.003, 0.5, 1.2);
+    s.connect(sg); sg.connect(ws); s.start(t, 0, 1.4);
+    tone(t, 'sine', 70, 28, 1.2, 0.9, 0, 0.003);
+  },
+
   ui() { if (ctx) tone(ctx.currentTime, 'square', 880, 880, 0.03, 0.06, 0); },
 };

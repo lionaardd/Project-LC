@@ -27,9 +27,11 @@ export function generate(seed, level) {
     if (rooms.some(o => x < o.x + o.w + 2 && x + w + 2 > o.x && y < o.y + o.h + 2 && y + h + 2 > o.y)) continue;
     rooms.push({ x, y, w, h });
   }
-  for (const rm of rooms)
+  const zone = new Uint8Array(MW * MH).fill(255); // indice stanza, 255 = corridoio
+  rooms.forEach((rm, ri0) => {
     for (let yy = rm.y; yy < rm.y + rm.h; yy++)
-      for (let xx = rm.x; xx < rm.x + rm.w; xx++) g[yy * MW + xx] = rm.ship ? SHIP : FLOOR;
+      for (let xx = rm.x; xx < rm.x + rm.w; xx++) { g[yy * MW + xx] = rm.ship ? SHIP : FLOOR; zone[yy * MW + xx] = ri0; }
+  });
 
   const cx = rm => Math.floor(rm.x + rm.w / 2), cy = rm => Math.floor(rm.y + rm.h / 2);
   const carve = (x, y) => {
@@ -95,6 +97,33 @@ export function generate(seed, level) {
     monsters.push({ x: (rm.x + Math.floor(rm.w / 2)) * T + 4, y: (rm.y + Math.floor(rm.h / 2)) * T + 4 });
   }
 
+  // lampade: alcune stanze illuminate, altre al buio
+  const lamps = [];
+  for (let i = 1; i < rooms.length; i++) {
+    const rm = rooms[i];
+    if (r() > 0.45) continue;
+    const t = r(), type = t < 0.5 ? 'fluo' : t < 0.8 ? 'sodium' : 'emerg';
+    const n = rm.w * rm.h > 45 ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      const lx = n === 1 ? rm.x + rm.w / 2 : rm.x + rm.w * (k + 1) / (n + 1);
+      lamps.push({ x: Math.floor(lx) * T + 4, y: Math.floor(rm.y + rm.h / 2) * T + 4, type, ph: r() * 10, broken: r() < 0.3 });
+    }
+  }
+  // porte della nave: celle SHIP che toccano il pavimento esterno
+  const hazard = new Uint8Array(MW * MH);
+  const doors = [];
+  for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
+    if (g[y * MW + x] !== SHIP) continue;
+    for (const [dx, dy] of DIRS) {
+      if (g[(y + dy) * MW + x + dx] === FLOOR) {
+        hazard[y * MW + x] = 1;
+        if (!doors.some(d => Math.abs(d.tx - x) + Math.abs(d.ty - y) < 4)) doors.push({ tx: x, ty: y, dx, dy });
+      }
+    }
+  }
+  for (const d of doors.slice(0, 4))
+    lamps.push({ x: (d.tx + d.dx * 1.5) * T + 4, y: (d.ty + d.dy * 1.5) * T + 4, type: 'exit', ph: 0, broken: false });
+
   const edge = new Uint8Array(MW * MH);
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
     if (g[y * MW + x] !== WALL) continue;
@@ -107,7 +136,7 @@ export function generate(seed, level) {
   }
 
   return {
-    seed, level, g, edge, rooms, ship,
+    seed, level, g, edge, zone, hazard, lamps, rooms, ship,
     shipCenter: { x: (ship.x + ship.w / 2) * T, y: (ship.y + ship.h / 2) * T },
     console: { x: consoleT.x * T + 4, y: consoleT.y * T + 4 },
     spawns, items, monsters,

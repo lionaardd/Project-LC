@@ -25,18 +25,13 @@ input { width: 100%; text-align: center; user-select: text; -webkit-user-select:
 #lplayers li { padding: 3px; border-bottom: 1px dashed #333; }
 
 #touch { position: fixed; inset: 0; z-index: 5; touch-action: none; }
-#touch.kb .btn, #touch.kb #joy { display: none; }
-#touch.kb .btn.exit { display: flex; }
-#joy { position: fixed; width: 104px; height: 104px; margin: -52px 0 0 -52px; border: 2px solid rgba(220, 226, 216, .35); border-radius: 50%; display: none; pointer-events: none; }
-#joy.on { display: block; }
-#knob { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; border-radius: 50%; background: rgba(220, 226, 216, .35); transform: translate(-50%, -50%); }
-.btn { position: fixed; display: flex; align-items: center; justify-content: center; border: 2px solid rgba(220, 226, 216, .45); color: rgba(220, 226, 216, .75); font-size: 11px; border-radius: 50%; background: rgba(5, 6, 7, .3); }
-.btn.on { background: rgba(220, 226, 216, .5); color: var(--bg); }
-.btn.big { width: 78px; height: 78px; right: calc(24px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); }
-.btn.run { width: 62px; height: 62px; right: calc(116px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
-.btn.sm { width: 52px; height: 52px; font-size: 9px; }
-.btn.torch { right: calc(36px + env(safe-area-inset-right)); bottom: calc(114px + env(safe-area-inset-bottom)); }
-.btn.scan { right: calc(116px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); }
+#touch.kb .joy { display: none; }
+.joy { position: fixed; width: 104px; height: 104px; margin: -52px 0 0 -52px; border: 2px solid rgba(220, 226, 216, .3); border-radius: 50%; display: none; pointer-events: none; }
+.joy.on { display: block; }
+.knob { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; border-radius: 50%; background: rgba(220, 226, 216, .3); transform: translate(-50%, -50%); }
+#joyR { border-color: rgba(255, 236, 150, .35); }
+#joyR .knob { background: rgba(255, 236, 150, .3); }
+.btn { position: fixed; display: flex; align-items: center; justify-content: center; border: 2px solid rgba(220, 226, 216, .45); color: rgba(220, 226, 216, .75); font-size: 11px; background: rgba(5, 6, 7, .3); }
 .btn.xs { width: 34px; height: 34px; border-radius: 0; right: calc(10px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); }
 
 #rotate { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 18px; letter-spacing: 3px; }

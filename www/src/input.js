@@ -1,12 +1,16 @@
+// Doppia levetta (sinistra: movimento, destra: mira torcia), tocchi diegetici, tastiera + mouse.
 export class Input {
-  constructor(root) {
-    this.root = root;
+  constructor(root, toCanvas) {
+    this.root = root; this.toCanvas = toCanvas;
+    this.onTap = null;
     this.mx = 0; this.my = 0; this.running = false;
-    this.q = new Set(); this.keys = new Set(); this.btnPtr = new Map();
-    this.joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-    this.base = root.querySelector('#joy');
-    this.knob = root.querySelector('#knob');
-    this.touchRun = false;
+    this.aim = { active: false, x: 0, y: 0 };
+    this.mouse = { x: 0, y: 0, t: -1e9 };
+    this.q = new Set(); this.keys = new Set();
+    this.sticks = {
+      L: { id: null, ox: 0, oy: 0, x: 0, y: 0, el: root.querySelector('#joyL') },
+      R: { id: null, ox: 0, oy: 0, x: 0, y: 0, el: root.querySelector('#joyR') },
+    };
 
     addEventListener('keydown', e => {
       if (e.target && e.target.tagName === 'INPUT') return;
@@ -16,16 +20,18 @@ export class Input {
       if (k === 'e' || k === ' ' || k === 'enter') this.q.add('action');
       if (k === 'f') this.q.add('torch');
       if (k === 'q') this.q.add('scan');
+      if (k === 'g') this.q.add('hand');
       if (k === 'escape') this.q.add('exit');
     });
     addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
-    addEventListener('blur', () => { this.keys.clear(); this.touchRun = false; });
+    addEventListener('blur', () => this.keys.clear());
 
     root.addEventListener('pointerdown', e => this.down(e));
     root.addEventListener('pointermove', e => this.move(e));
     root.addEventListener('pointerup', e => this.up(e));
     root.addEventListener('pointercancel', e => this.up(e));
     root.addEventListener('contextmenu', e => e.preventDefault());
+    root.querySelector('[data-btn=exit]').addEventListener('pointerdown', e => { e.stopPropagation(); this.q.add('exit'); });
   }
 
   setVisible(v) {
@@ -36,50 +42,47 @@ export class Input {
 
   down(e) {
     e.preventDefault();
-    const b = e.target.closest('[data-btn]');
-    if (b) {
-      const n = b.dataset.btn;
-      b.classList.add('on');
-      this.btnPtr.set(e.pointerId, b);
-      if (n === 'run') this.touchRun = true; else this.q.add(n);
-      try { b.setPointerCapture(e.pointerId); } catch (_) { }
-      return;
-    }
-    if (this.joy.id === null && e.clientX < innerWidth * 0.6) {
-      Object.assign(this.joy, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
-      this.base.style.left = e.clientX + 'px';
-      this.base.style.top = e.clientY + 'px';
-      this.base.classList.add('on');
-      this.knob.style.transform = 'translate(-50%,-50%)';
-      try { this.root.setPointerCapture(e.pointerId); } catch (_) { }
-    }
+    const c = this.toCanvas(e.clientX, e.clientY);
+    if (e.pointerType === 'mouse') { this.mouse = { x: c.x, y: c.y, t: performance.now() }; }
+    if (this.onTap && this.onTap(c.x, c.y)) return;
+    if (e.pointerType === 'mouse') return;
+    const st = e.clientX < innerWidth / 2 ? this.sticks.L : this.sticks.R;
+    if (st.id !== null) return;
+    Object.assign(st, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
+    st.el.style.left = e.clientX + 'px';
+    st.el.style.top = e.clientY + 'px';
+    st.el.classList.add('on');
+    st.el.firstElementChild.style.transform = 'translate(-50%,-50%)';
+    try { this.root.setPointerCapture(e.pointerId); } catch (_) { }
   }
 
   move(e) {
-    if (e.pointerId !== this.joy.id) return;
-    let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy;
-    const R = 46, d = Math.hypot(dx, dy);
-    if (d > R) { dx *= R / d; dy *= R / d; }
-    this.joy.x = dx / R; this.joy.y = dy / R;
-    this.knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    if (e.pointerType === 'mouse') {
+      const c = this.toCanvas(e.clientX, e.clientY);
+      this.mouse = { x: c.x, y: c.y, t: performance.now() };
+      return;
+    }
+    for (const st of Object.values(this.sticks)) {
+      if (st.id !== e.pointerId) continue;
+      let dx = e.clientX - st.ox, dy = e.clientY - st.oy;
+      const R = 46, d = Math.hypot(dx, dy);
+      if (d > R) { dx *= R / d; dy *= R / d; }
+      st.x = dx / R; st.y = dy / R;
+      st.el.firstElementChild.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    }
   }
 
   up(e) {
-    if (e.pointerId === this.joy.id) {
-      this.joy.id = null; this.joy.x = this.joy.y = 0;
-      this.base.classList.remove('on');
-    }
-    const b = this.btnPtr.get(e.pointerId);
-    if (b) {
-      this.btnPtr.delete(e.pointerId);
-      b.classList.remove('on');
-      if (b.dataset.btn === 'run') this.touchRun = false;
+    for (const st of Object.values(this.sticks)) {
+      if (st.id !== e.pointerId) continue;
+      st.id = null; st.x = st.y = 0;
+      st.el.classList.remove('on');
     }
   }
 
   poll() {
-    let x = this.joy.x, y = this.joy.y;
-    const k = this.keys;
+    const L = this.sticks.L, R = this.sticks.R, k = this.keys;
+    let x = L.x, y = L.y;
     if (k.has('a') || k.has('arrowleft')) x -= 1;
     if (k.has('d') || k.has('arrowright')) x += 1;
     if (k.has('w') || k.has('arrowup')) y -= 1;
@@ -87,8 +90,13 @@ export class Input {
     const m = Math.hypot(x, y);
     if (m > 1) { x /= m; y /= m; }
     this.mx = x; this.my = y;
-    this.running = this.touchRun || k.has('shift');
+    // corsa: levetta tirata fino in fondo, oppure Shift
+    this.running = k.has('shift') || (L.id !== null && Math.hypot(L.x, L.y) > 0.93);
+    this.aim.active = R.id !== null && Math.hypot(R.x, R.y) > 0.25;
+    this.aim.x = R.x; this.aim.y = R.y;
   }
+
+  get mouseRecent() { return performance.now() - this.mouse.t < 4000; }
 
   consume(n) {
     if (this.q.has(n)) { this.q.delete(n); return true; }

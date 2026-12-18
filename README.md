@@ -7,10 +7,15 @@ Horror co-op 2D per telefono, ispirato a Lethal Company. Grafica pixel a 1 bit, 
 - Hai 3 giorni per raggiungere la **quota**. Se ce la fai, la quota sale; se non ce la fai, sei licenziato.
 - La **torcia** si scarica e si ricarica in nave. Attenzione: i mostri notano la luce puntata addosso.
 - **Correre fa rumore**, gli oggetti pesanti rallentano, lasciare cadere un oggetto fa rumore.
-- **SCAN** mostra il valore degli oggetti vicini.
-- Per partire: tocca la console in alto nella nave, poi tocca di nuovo per confermare.
+- Alcune stanze sono illuminate: si vede meglio, ma anche i mostri ti vedono meglio.
+- La nave ha il pavimento blu, le strisce gialle e nere sulle uscite e le insegne EXIT verdi.
 
-Comandi PC: WASD muovi, Shift corri, E azione, F torcia, Q scanner.
+Comandi touch:
+- Levetta sinistra per muoverti (tirata fino in fondo = corri), levetta destra per puntare la torcia.
+- Tocca la torcia, l'oggetto in mano o lo scanner nella barra in basso per usarli.
+- Tocca un oggetto vicino per raccoglierlo. Tocca la console della nave due volte per decollare.
+
+Comandi PC: WASD muovi, mouse mira, Shift corri, E o clic azione, F torcia, Q scanner, G lascia/deposita.
 
 ## Online
 Chi tocca **CREA STANZA** fa da host e ottiene un codice di 4 lettere. Gli altri lo inseriscono in **ENTRA**.
