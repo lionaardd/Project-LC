@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#050607">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Project LC">
+  <title>Project LC</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="screen"></canvas>
+
+  <div id="ui">
+    <div class="panel" id="menu">
+      <h1>PROJECT LC</h1>
+      <div class="sub">RECUPERO ROTTAMI &middot; TURNO DI NOTTE</div>
+      <label class="field">NOME <input id="name" maxlength="10" autocomplete="off" spellcheck="false"></label>
+      <button data-act="solo">GIOCA DA SOLO</button>
+      <button data-act="host">CREA STANZA</button>
+      <div class="row">
+        <input id="code" maxlength="4" placeholder="CODICE" autocomplete="off" spellcheck="false" autocapitalize="characters">
+        <button data-act="join">ENTRA</button>
+      </div>
+      <div id="msg"></div>
+      <div class="help">PC: WASD MUOVI &middot; SHIFT CORRI &middot; E AZIONE &middot; F TORCIA &middot; Q SCANNER</div>
+      <div class="ver">v0.1</div>
+    </div>
+    <div class="panel hidden" id="lobby">
+      <div class="sub">CODICE STANZA</div>
+      <div id="lcode"></div>
+      <ul id="lplayers"></ul>
+      <div id="lmsg"></div>
+      <button data-act="start" id="bstart">INIZIA</button>
+      <button data-act="leave">ESCI</button>
+    </div>
+  </div>
+
+  <div id="touch" class="hidden">
+    <div id="joy"><div id="knob"></div></div>
+    <div class="btn big" data-btn="action">AZIONE</div>
+    <div class="btn run" data-btn="run">CORRI</div>
+    <div class="btn sm torch" data-btn="torch">TORCIA</div>
+    <div class="btn sm scan" data-btn="scan">SCAN</div>
+    <div class="btn xs exit" data-btn="exit">X</div>
+  </div>
+
+  <div id="rotate" class="hidden">RUOTA IL TELEFONO</div>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

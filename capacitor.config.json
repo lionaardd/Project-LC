@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.lionaardd.projectlc",
+  "appName": "Project LC",
+  "webDir": "www",
+  "backgroundColor": "#050607",
+  "android": {
+    "backgroundColor": "#050607"
+  }
+}
