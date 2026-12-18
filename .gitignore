@@ -1,6 +1,6 @@
 node_modules/
-android/
-ios/
+/android/
+/ios/
 *.jks
 *.keystore
 .DS_Store
