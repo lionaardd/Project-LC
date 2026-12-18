@@ -67,7 +67,9 @@ function mqttHost(code, h) {
   if (!window.mqtt) { setTimeout(() => h.onError('mqtt'), 0); return { broadcast() { }, sendTo() { }, close() { } }; }
   const T = TP + code + '/', seenAt = new Map(), fresh = deduper();
   let seq = 0, opened = false, closed = false;
-  const L = links('h' + code, [T + 'c/+'], (topic, buf) => {
+  const vfresh = deduper();
+  const L = links('h' + code, [T + 'c/+', T + 'v'], (topic, buf) => {
+    if (topic === T + 'v') { let w; try { w = dec(buf.toString()); } catch (_) { return; } if (w && w.m && vfresh(w) && h.onVoice) h.onVoice(w.m); return; }
     const cid = topic.slice((T + 'c/').length);
     let w; try { w = dec(buf.toString()); } catch (_) { return; }
     if (!w || !w.m || !fresh(w, w.m.t === 'st')) return;
@@ -83,9 +85,11 @@ function mqttHost(code, h) {
     for (const [cid, t] of seenAt) if (now - t > 12000) { seenAt.delete(cid); h.onLeave(cid); }
   }, 1000);
   const send = (topic, m) => L.pub(topic, enc({ f: 'H', n: seq++, m }), m.t === 's' ? 0 : 1);
+  let vseq = 0;
   return {
     broadcast(m) { send(T + 'h', m); },
     sendTo(cid, m) { send(T + 'd/' + cid, m); },
+    voice(m) { L.pub(T + 'v', enc({ f: 'H', n: vseq++, m }), 0); },
     close() { send(T + 'h', { t: 'end' }); closed = true; clearTimeout(to); clearInterval(watch); setTimeout(() => L.end(T + 'host', ''), 300); },
   };
 }
@@ -94,8 +98,11 @@ function mqttJoin(code, h) {
   if (!window.mqtt) { setTimeout(() => h.onError('mqtt'), 0); return { send() { }, close() { } }; }
   const T = TP + code + '/', cid = Math.random().toString(36).slice(2, 10), fresh = deduper();
   let seq = 0, opened = false, closed = false, last = 0;
-  const L = links('c' + cid, [T + 'h', T + 'd/' + cid, T + 'host'], (topic, buf) => {
+  const vfresh = deduper();
+  let vseq = 0;
+  const L = links('c' + cid, [T + 'h', T + 'd/' + cid, T + 'host', T + 'v'], (topic, buf) => {
     if (closed) return;
+    if (topic === T + 'v') { let w; try { w = dec(buf.toString()); } catch (_) { return; } if (w && w.m && w.f !== cid && vfresh(w) && h.onVoice) h.onVoice(w.m); return; }
     if (topic === T + 'host') {
       if (buf.length && !opened) { opened = true; clearTimeout(to); last = performance.now(); h.onOpen(); }
       return;
@@ -109,6 +116,7 @@ function mqttJoin(code, h) {
   const watch = setInterval(() => { if (opened && !closed && performance.now() - last > 15000) { closed = true; h.onClose(); } }, 1000);
   return {
     send(m) { L.pub(T + 'c/' + cid, enc({ f: cid, n: seq++, m }), m.t === 'st' ? 0 : 1); },
+    voice(m) { L.pub(T + 'v', enc({ f: cid, n: vseq++, m }), 0); },
     close() { if (!closed) L.pub(T + 'c/' + cid, enc({ f: cid, n: seq++, m: { t: 'bye' } }), 1); closed = true; clearTimeout(to); clearInterval(watch); setTimeout(() => L.end(), 300); },
   };
 }
@@ -172,8 +180,10 @@ function localHost(code, h) {
     else if (m.k === 'bye') { if (peers.delete(m.from)) h.onLeave(m.from); }
     else if (m.k === 'd') h.onMsg(m.from, m.d);
   };
+  bc.addEventListener('message', e => { if (e.data.k === 'v' && e.data.from !== 'host' && h.onVoice) h.onVoice(e.data.d); });
   setTimeout(() => h.onOpen(), 30);
   return {
+    voice(d) { bc.postMessage({ k: 'v', from: 'host', d }); },
     broadcast(d) { for (const p of peers) bc.postMessage({ to: p, k: 'd', d }); },
     sendTo(p, d) { bc.postMessage({ to: p, k: 'd', d }); },
     close() { for (const p of peers) bc.postMessage({ to: p, k: 'bye' }); bc.close(); },
@@ -190,10 +200,12 @@ function localJoin(code, h) {
     else if (m.k === 'd') h.onMsg(m.d);
     else if (m.k === 'bye') h.onClose();
   };
+  bc.addEventListener('message', e => { if (e.data.k === 'v' && e.data.from !== id && h.onVoice) h.onVoice(e.data.d); });
   bc.postMessage({ to: 'host', k: 'join', from: id });
   setTimeout(() => { if (!ok && !closed) h.onError('notfound'); }, 3000);
   return {
     send(d) { bc.postMessage({ to: 'host', k: 'd', from: id, d }); },
+    voice(d) { bc.postMessage({ k: 'v', from: id, d }); },
     close() { closed = true; bc.postMessage({ to: 'host', k: 'bye', from: id }); bc.close(); },
   };
 }

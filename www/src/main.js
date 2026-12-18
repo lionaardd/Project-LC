@@ -48,15 +48,13 @@ function startGame(opts) {
   input.setVisible(true);
   game = new Game({ ...opts, renderer, input, onTerminal: openTerminal, netDt: transport === 'mqtt' ? 0.1 : 1 / 15 });
   window.__plc = game;
-  const online = opts.net && transport !== 'local';
+  const online = opts.net && (transport !== 'local' || params.get('mic') === '1');
   $('#mic').classList.toggle('hidden', !online);
-  if (online && window.Peer) {
-    // la voce viaggia a parte, in diretto tra i telefoni (WebRTC); i dati di gioco usano il relay
-    const vp = transport === 'peer' && session.peer ? session.peer : new Peer(voiceId(myId), { config: { iceServers: ICE_SERVERS }, debug: 0 });
-    voicePeer = vp === session.peer ? null : vp;
-    const go = () => voice.start(vp).then(() => { syncVoice(); updateMicBtn(); });
-    if (vp.open || vp === session.peer) go(); else { vp.on('open', go); vp.on('error', () => updateMicBtn()); }
-  } else if (opts.net && params.get('mic') === '1') voice.initMic();
+  if (online) {
+    // la voce viaggia sullo stesso relay dei dati di gioco
+    voice.onFrame = f => { if (session && session.voice) session.voice({ ...f, g: myId }); };
+    voice.start().then(updateMicBtn);
+  }
   // frasi registrate: vanno all'host, che le gira a tutti (servono al mimo)
   voice.onClip = (data, sr) => {
     if (!game || !session) return;
@@ -73,23 +71,9 @@ function shareClip(pid, data, sr) {
 }
 
 // ---------- chat vocale ----------
-const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
 let voicePeer = null;
-const voiceId = id => `projlc-v-${roomCode}-${id}`;
-const idOfPid = pid => {
-  const r = roster.find(r => r.pid === pid);
-  if (r) return r.id;
-  const m = /-(\d+)$/.exec(pid || '');
-  return m && pid.startsWith(`projlc-v-${roomCode}-`) ? +m[1] : -1;
-};
-function syncVoice() {
-  if (!voice.enabled) return;
-  // chiama solo chi ha un id più alto del mio, per non duplicare le chiamate
-  const ids = roster.filter(r => r.id > myId).map(r => transport === 'peer' ? r.pid : voiceId(r.id));
-  voice.connectTo(ids);
-}
-// riprova le chiamate mancanti (qualcuno può essersi collegato dopo)
-setInterval(() => { if (game && voice.enabled) syncVoice(); }, 5000);
+const onVoice = m => { if (m && m.g !== myId && game) voice.receive(m.g, m); };
+function syncVoice() { }
 function updateMicBtn() {
   const b = $('#mic');
   b.textContent = !voice.micOk ? 'NO MIC' : voice.muted ? 'MIC OFF' : 'MIC';
@@ -176,6 +160,7 @@ function startHost() {
     if (game) { game.setRoster(roster); syncVoice(); } else renderRoster(roster);
   };
   session = hostRoom(transport, code, {
+    onVoice,
     onOpen() {
       show('lobby');
       $('#lcode').textContent = code;
@@ -226,6 +211,7 @@ function startJoin() {
   setMsg('CONNESSIONE...');
   myId = null; roster = [];
   session = joinRoom(transport, code, {
+    onVoice,
     onOpen() { session.send({ t: 'hello', name: getName() }); },
     onError(e) { exitToMenu(e === 'notfound' ? 'STANZA NON TROVATA: CONTROLLA IL CODICE' : e === 'timeout' ? 'TIMEOUT: HOST NON RAGGIUNGIBILE' : e === 'network' ? 'SERVER ONLINE NON RAGGIUNGIBILI: CONTROLLA INTERNET' : 'ERRORE RETE: ' + e); },
     onClose() { if (session) exitToMenu("L'HOST HA CHIUSO LA PARTITA"); },
@@ -280,7 +266,7 @@ function frame(t) {
   last = t;
   input.poll();
   if (game) {
-    if (voice.enabled && game.me) { game.me.talk = game.me.alive && voice.speaking(); voice.update(game, idOfPid); }
+    if (voice.enabled && game.me) { game.me.talk = game.me.alive && voice.speaking(); voice.update(game); }
     game.update(dt);
     if (termOpen) refreshTerminal();
     if (input.consume('exit') && confirm('Uscire dalla partita?')) exitToMenu();
