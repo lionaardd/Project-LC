@@ -1,5 +1,7 @@
 // Tutto l'audio è sintetizzato con WebAudio: nessun file da caricare.
 let ctx = null, out = null, noiseBuf = null, amb = null;
+const samples = {};
+const SAMPLE_NAMES = ['scare', 'grab', 'hit', 'descent'];
 
 const clampP = p => Math.max(-1, Math.min(1, p || 0));
 
@@ -60,8 +62,34 @@ export const audio = {
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       }
       if (ctx.state !== 'running') ctx.resume();
+      this.loadSamples();
     } catch (e) { /* niente audio */ }
   },
+
+  loadSamples() {
+    if (this._loading) return;
+    this._loading = true;
+    for (const n of SAMPLE_NAMES) {
+      fetch(`sfx/${n}.mp3`).then(r => r.arrayBuffer())
+        .then(b => new Promise((ok, ko) => ctx.decodeAudioData(b, ok, ko)))
+        .then(buf => { samples[n] = buf; })
+        .catch(() => { });
+    }
+  },
+
+  // riproduce un campione pre-renderizzato; ritorna la sorgente (per poterla fermare)
+  play(name, v = 1, p = 0, rate = 1, offset = 0) {
+    if (!ctx || !samples[name]) return null;
+    const s = ctx.createBufferSource();
+    s.buffer = samples[name];
+    s.playbackRate.value = rate;
+    const g = ctx.createGain(); g.gain.value = v;
+    s.connect(g); g.connect(dest(p));
+    s.start(0, offset);
+    return { stop: (fade = 0.3) => { const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, fade / 3); try { s.stop(t + fade); } catch (_) { } } };
+  },
+
+  has(name) { return !!samples[name]; },
   get ok() { return !!ctx; },
 
   ambientStart() {
@@ -240,6 +268,7 @@ export const audio = {
   // jumpscare: urlo distorto + boato + rumore
   jumpscare() {
     if (!ctx) return;
+    if (this.play('scare', 1.0)) return;
     const t = ctx.currentTime;
     const ws = ctx.createWaveShaper();
     const curve = new Float32Array(1024);
@@ -260,6 +289,43 @@ export const audio = {
     s.connect(sg); sg.connect(ws); s.start(t, 0, 1.4);
     tone(t, 'sine', 70, 28, 1.2, 0.9, 0, 0.003);
   },
+
+  hit(v = 0.8, p = 0) { if (!this.play('hit', v, p, 0.9 + Math.random() * 0.2)) this.death(v * 0.5); },
+  grab(v = 0.8, p = 0) { if (!this.play('grab', v, p, 0.92 + Math.random() * 0.16)) this.screech(v, p); },
+
+  // porta a spinta: cigolio + battuta
+  doorPush(v, p) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(180 + Math.random() * 80, t); o.frequency.linearRampToValueAtTime(320 + Math.random() * 120, t + 0.35);
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 9;
+    const g = ctx.createGain(); env(g, t, 0.03, v * 0.25, 0.35);
+    const am = ctx.createOscillator(); am.frequency.value = 38; const ag = ctx.createGain(); ag.gain.value = v * 0.12;
+    am.connect(ag); ag.connect(g.gain);
+    o.connect(f); f.connect(g); g.connect(dest(p));
+    o.start(t); am.start(t); o.stop(t + 0.45); am.stop(t + 0.45);
+  },
+  doorSlam(v, p) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(t, 'sine', 110, 50, 0.18, v * 0.6, p, 0.002);
+    noise(t, 0.08, v * 0.4, p, 'lowpass', 900, 1, 0.001);
+  },
+  // porta blindata: servo + sfiato + colpo
+  doorSlide(v, p) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'square';
+    o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(220, t + 0.5);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
+    const g = ctx.createGain(); env(g, t, 0.05, v * 0.12, 0.5);
+    o.connect(f); f.connect(g); g.connect(dest(p)); o.start(t); o.stop(t + 0.6);
+    noise(t, 0.35, v * 0.25, p, 'highpass', 3000, 0.7, 0.01);
+    setTimeout(() => this.doorSlam(v * 0.9, p), 520);
+  },
+  button(v = 0.15) { if (ctx) { tone(ctx.currentTime, 'square', 1200, 1200, 0.03, v, 0); tone(ctx.currentTime + 0.05, 'square', 900, 900, 0.04, v, 0); } },
+  struggle(v = 0.2) { if (ctx) noise(ctx.currentTime, 0.06, v, (Math.random() - 0.5), 'bandpass', 300 + Math.random() * 400, 2); },
 
   ui() { if (ctx) tone(ctx.currentTime, 'square', 880, 880, 0.03, 0.06, 0); },
 };

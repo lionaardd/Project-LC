@@ -1,28 +1,42 @@
-:root { --fg: #dce2d8; --bg: #050607; }
+@font-face { font-family: 'LCPixel'; src: url('font/lcpixel.ttf') format('truetype'); font-display: block; }
+:root { --fg: #dce2d8; --bg: #050607; --amber: #ffbe3c; --red: #ff3c2c; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; overscroll-behavior: none; }
-body { font: 700 14px/1.3 ui-monospace, "Courier New", monospace; letter-spacing: 1px; user-select: none; -webkit-user-select: none; touch-action: none; }
+body { font: 16px/1.5 'LCPixel', ui-monospace, monospace; text-transform: uppercase; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-font-smoothing: none; }
 #screen { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 .hidden { display: none !important; }
 
-#ui { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 6, 7, .88); z-index: 10; }
-.panel { display: flex; flex-direction: column; gap: 8px; width: min(360px, 90vw); max-height: 96vh; overflow: auto; text-align: center; padding: 12px; }
-h1 { margin: 0; font-size: 34px; letter-spacing: 6px; text-shadow: 2px 0 #444, -2px 0 #222; animation: flick 4s infinite; }
-@keyframes flick { 0%, 92%, 100% { opacity: 1 } 93% { opacity: .3 } 95% { opacity: .9 } 96% { opacity: .2 } }
-.sub { font-size: 11px; opacity: .7; }
-button, input { font: inherit; color: var(--fg); background: var(--bg); border: 2px solid var(--fg); padding: 9px; text-transform: uppercase; border-radius: 0; }
-button { cursor: pointer; }
-button:active { background: var(--fg); color: var(--bg); }
-input { width: 100%; text-align: center; user-select: text; -webkit-user-select: text; }
-.field { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.row { display: flex; gap: 8px; }
+#ui { position: fixed; inset: 0; display: flex; align-items: center; justify-content: flex-start; padding-left: max(4vw, env(safe-area-inset-left)); z-index: 10; }
+.panel { position: relative; display: flex; flex-direction: column; gap: 6px; width: min(380px, 92vw); max-height: 96vh; overflow: auto; padding: 14px 16px; color: var(--amber);
+  background: rgba(5, 6, 9, .78); border: 2px solid rgba(255, 190, 60, .55); box-shadow: 0 0 0 2px #000, 0 0 24px rgba(255, 190, 60, .15); text-shadow: 0 0 6px rgba(255, 190, 60, .45); }
+.panel::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 2px, transparent 2px 4px); }
+.logo { display: flex; align-items: baseline; gap: 14px; line-height: 1; margin-bottom: 2px; }
+.logo .l1 { font-size: 32px; color: var(--fg); text-shadow: 3px 0 var(--red), -2px 0 #2a6; animation: glitch 5s infinite steps(1); }
+.logo .l2 { font-size: 48px; color: var(--red); text-shadow: 0 0 10px rgba(255, 60, 44, .7); animation: flick 3.3s infinite steps(1); }
+@keyframes glitch { 0%, 90%, 100% { transform: none } 91% { transform: translateX(3px) } 93% { transform: translateX(-4px) skewX(8deg) } 95% { transform: none; opacity: .6 } }
+@keyframes flick { 0%, 85%, 100% { opacity: 1 } 86% { opacity: .2 } 88% { opacity: .9 } 90% { opacity: .1 } }
+.sub { font-size: 16px; opacity: .75; color: var(--fg); }
+.term { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+button, input { font: inherit; text-transform: uppercase; color: var(--amber); background: transparent; border: 0; border-radius: 0; padding: 6px 8px; text-shadow: inherit; }
+button { text-align: left; cursor: pointer; position: relative; padding-left: 26px; }
+button::before { content: '>'; position: absolute; left: 8px; opacity: 0; }
+button:hover::before, button:focus::before, button:active::before { opacity: 1; animation: blink .6s infinite steps(1); }
+button:active, button:hover { background: rgba(255, 190, 60, .15); }
+button:active { background: var(--amber); color: #000; text-shadow: none; }
+@keyframes blink { 50% { opacity: 0 } }
+input { width: 100%; border-bottom: 2px solid rgba(255, 190, 60, .5); user-select: text; -webkit-user-select: text; caret-color: var(--amber); outline: none; }
+input::placeholder { color: rgba(255, 190, 60, .35); }
+.field { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
+.row { display: flex; gap: 8px; align-items: center; padding-left: 8px; }
 .row input { flex: 1; }
-#msg, #lmsg { min-height: 1.3em; font-size: 12px; }
-.help { font-size: 10px; opacity: .5; }
-.ver { font-size: 10px; opacity: .35; }
-#lcode { font-size: 44px; letter-spacing: 10px; }
-#lplayers { list-style: none; padding: 0; margin: 4px 0; }
-#lplayers li { padding: 3px; border-bottom: 1px dashed #333; }
+.row button { flex: 0 0 auto; }
+#msg, #lmsg { min-height: 1.5em; color: var(--red); }
+#lmsg { color: var(--fg); }
+.help { font-size: 16px; opacity: .4; color: var(--fg); line-height: 1.4; }
+.ver { font-size: 16px; opacity: .3; color: var(--fg); }
+#lcode { font-size: 48px; letter-spacing: 8px; color: var(--fg); line-height: 1.1; }
+#lplayers { list-style: none; padding: 0; margin: 0 0 4px; color: var(--fg); }
+#lplayers li::before { content: '- '; color: var(--amber); }
 
 #touch { position: fixed; inset: 0; z-index: 5; touch-action: none; }
 #touch.kb .joy { display: none; }
@@ -34,4 +48,4 @@ input { width: 100%; text-align: center; user-select: text; -webkit-user-select:
 .btn { position: fixed; display: flex; align-items: center; justify-content: center; border: 2px solid rgba(220, 226, 216, .45); color: rgba(220, 226, 216, .75); font-size: 11px; background: rgba(5, 6, 7, .3); }
 .btn.xs { width: 34px; height: 34px; border-radius: 0; right: calc(10px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); }
 
-#rotate { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 18px; letter-spacing: 3px; }
+#rotate { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 24px; color: var(--amber); }

@@ -1,9 +1,10 @@
 // Cambia VERSION a ogni release per forzare l'aggiornamento della PWA
-const VERSION = 'plc-0.2.0';
+const VERSION = 'plc-0.3.0';
 const ASSETS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/peerjs.min.js',
   'src/main.js', 'src/game.js', 'src/render.js', 'src/map.js', 'src/light.js', 'src/audio.js',
-  'src/input.js', 'src/net.js', 'src/font.js', 'src/sprites.js', 'src/data.js', 'src/rng.js',
+  'src/input.js', 'src/net.js', 'src/font.js', 'src/sprites.js', 'src/data.js', 'src/rng.js', 'src/scenes.js', 'font/lcpixel.ttf',
+  'sfx/scare.mp3', 'sfx/grab.mp3', 'sfx/hit.mp3', 'sfx/descent.mp3',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png', 'img/scare.png',
 ];
 

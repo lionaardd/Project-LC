@@ -12,6 +12,13 @@ export function tileAt(m, tx, ty) {
 
 export const monsterPass = (t) => t === FLOOR;
 
+// muro o porta chiusa (blocca vista e luce)
+export function opaque(m, tx, ty) {
+  if (tileAt(m, tx, ty) === WALL) return true;
+  const d = m.doorAt[ty * MW + tx];
+  return d >= 0 && m.doors[d].open < 0.5;
+}
+
 export function generate(seed, level) {
   const r = mulberry32(seed);
   const ri = (a, b) => a + Math.floor(r() * (b - a + 1));
@@ -111,18 +118,57 @@ export function generate(seed, level) {
   }
   // porte della nave: celle SHIP che toccano il pavimento esterno
   const hazard = new Uint8Array(MW * MH);
-  const doors = [];
+  const shipDoors = [];
   for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
     if (g[y * MW + x] !== SHIP) continue;
     for (const [dx, dy] of DIRS) {
       if (g[(y + dy) * MW + x + dx] === FLOOR) {
         hazard[y * MW + x] = 1;
-        if (!doors.some(d => Math.abs(d.tx - x) + Math.abs(d.ty - y) < 4)) doors.push({ tx: x, ty: y, dx, dy });
+        if (!shipDoors.some(d => Math.abs(d.tx - x) + Math.abs(d.ty - y) < 4)) shipDoors.push({ tx: x, ty: y, dx, dy });
       }
     }
   }
-  for (const d of doors.slice(0, 4))
+  for (const d of shipDoors.slice(0, 4))
     lamps.push({ x: (d.tx + d.dx * 1.5) * T + 4, y: (d.ty + d.dy * 1.5) * T + 4, type: 'exit', ph: 0, broken: false });
+
+  // porte: dove un corridoio largo 2 entra in una stanza
+  const doors = [], doorAt = new Int16Array(MW * MH).fill(-1);
+  const isF = (x, y) => x > 0 && y > 0 && x < MW - 1 && y < MH - 1 && g[y * MW + x] === FLOOR && zone[y * MW + x] === 255;
+  for (let i = 1; i < rooms.length; i++) {
+    const rm = rooms[i];
+    const sides = [
+      { o: 'v', out: -1, cells: Array.from({ length: rm.h }, (_, k) => [rm.x - 1, rm.y + k]) },
+      { o: 'v', out: 1, cells: Array.from({ length: rm.h }, (_, k) => [rm.x + rm.w, rm.y + k]) },
+      { o: 'h', out: -1, cells: Array.from({ length: rm.w }, (_, k) => [rm.x + k, rm.y - 1]) },
+      { o: 'h', out: 1, cells: Array.from({ length: rm.w }, (_, k) => [rm.x + k, rm.y + rm.h]) },
+    ];
+    for (const sd of sides) {
+      let run = [];
+      const flush = () => {
+        if (run.length === 2 && r() < 0.45) {
+          // il corridoio deve proseguire oltre la porta
+          const ok = run.every(([x, y]) => sd.o === 'v' ? isF(x + sd.out, y) : isF(x, y + sd.out));
+          if (ok && run.every(([x, y]) => doorAt[y * MW + x] < 0)) {
+            const id = doors.length, type = r() < 0.35 ? 'button' : 'push';
+            const [a, b] = run;
+            // pulsante sul muro accanto alla porta
+            const bx = sd.o === 'v' ? a[0] : b[0] + 1, by = sd.o === 'v' ? b[1] + 1 : a[1];
+            doors.push({
+              id, type, o: sd.o, cells: run.slice(),
+              x: sd.o === 'v' ? a[0] * T + 4 : (a[0] + 1) * T, y: sd.o === 'v' ? (a[1] + 1) * T : a[1] * T + 4,
+              btn: type === 'button' && g[by * MW + bx] === WALL ? { x: bx * T + 4, y: by * T + 4 } : null,
+              open: 0, target: 0, t: 0,
+            });
+            for (const [x, y] of run) doorAt[y * MW + x] = id;
+          }
+        }
+        run = [];
+      };
+      for (const [x, y] of sd.cells) { if (isF(x, y)) run.push([x, y]); else flush(); }
+      flush();
+    }
+  }
+  for (const d of doors) if (d.type === 'button' && !d.btn) d.type = 'push';
 
   const edge = new Uint8Array(MW * MH);
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
@@ -136,7 +182,7 @@ export function generate(seed, level) {
   }
 
   return {
-    seed, level, g, edge, zone, hazard, lamps, rooms, ship,
+    seed, level, g, edge, zone, hazard, lamps, rooms, ship, doors, doorAt,
     shipCenter: { x: (ship.x + ship.w / 2) * T, y: (ship.y + ship.h / 2) * T },
     console: { x: consoleT.x * T + 4, y: consoleT.y * T + 4 },
     spawns, items, monsters,
@@ -148,7 +194,7 @@ export function bfs(m, sx, sy, tx, ty, pass) {
   if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return null;
   const s = sy * MW + sx, t = ty * MW + tx;
   if (s === t) return [];
-  if (!pass(m.g[t])) return null;
+  if (!pass(m.g[t], t)) return null;
   const prev = new Int32Array(N).fill(-1), q = new Int32Array(N);
   let h = 0, tl = 0;
   prev[s] = s; q[tl++] = s;
@@ -160,7 +206,7 @@ export function bfs(m, sx, sy, tx, ty, pass) {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
       const n = ny * MW + nx;
-      if (prev[n] !== -1 || !pass(m.g[n])) continue;
+      if (prev[n] !== -1 || !pass(m.g[n], n)) continue;
       prev[n] = c; q[tl++] = n;
     }
   }
@@ -174,7 +220,7 @@ export function los(m, x0, y0, x1, y1) {
   const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 3);
   for (let i = 1; i < n; i++) {
     const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
-    if (tileAt(m, Math.floor(x / T), Math.floor(y / T)) === WALL) return false;
+    if (opaque(m, Math.floor(x / T), Math.floor(y / T))) return false;
   }
   return true;
 }

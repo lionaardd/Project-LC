@@ -1,4 +1,4 @@
-import { T, WALL, tileAt } from './map.js';
+import { T, MW, WALL, tileAt } from './map.js';
 
 // DDA sulla griglia: distanza al primo muro lungo (dx,dy)
 export function castRay(m, ox, oy, dx, dy, maxD) {
@@ -14,6 +14,8 @@ export function castRay(m, ox, oy, dx, dy, maxD) {
     if (sdx < sdy) { d = sdx; sdx += ddx; mx += stepX; } else { d = sdy; sdy += ddy; my += stepY; }
     if (d >= maxD) return maxD;
     if (tileAt(m, mx, my) === WALL) return d;
+    const di = m.doorAt[my * MW + mx];
+    if (di >= 0 && m.doors[di].open < 0.5) return d + T / 2;
   }
   return maxD;
 }

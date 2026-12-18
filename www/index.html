@@ -19,26 +19,31 @@
 
   <div id="ui">
     <div class="panel" id="menu">
-      <h1>PROJECT LC</h1>
-      <div class="sub">RECUPERO ROTTAMI &middot; TURNO DI NOTTE</div>
-      <label class="field">NOME <input id="name" maxlength="10" autocomplete="off" spellcheck="false"></label>
-      <button data-act="solo">GIOCA DA SOLO</button>
-      <button data-act="host">CREA STANZA</button>
-      <div class="row">
-        <input id="code" maxlength="4" placeholder="CODICE" autocomplete="off" spellcheck="false" autocapitalize="characters">
-        <button data-act="join">ENTRA</button>
+      <div class="logo"><span class="l1">PROJECT</span><span class="l2">LC</span></div>
+      <div class="sub">COMPAGNIA RECUPERO ROTTAMI &middot; TURNO DI NOTTE</div>
+      <div class="term">
+        <label class="field"><span>NOME</span><input id="name" maxlength="10" autocomplete="off" spellcheck="false"></label>
+        <button data-act="solo">GIOCA DA SOLO</button>
+        <button data-act="host">CREA STANZA</button>
+        <div class="row">
+          <input id="code" maxlength="4" placeholder="CODICE" autocomplete="off" spellcheck="false" autocapitalize="characters">
+          <button data-act="join">ENTRA</button>
+        </div>
       </div>
       <div id="msg"></div>
-      <div class="help">PC: WASD MUOVI &middot; MOUSE MIRA &middot; SHIFT CORRI &middot; E/CLIC AZIONE &middot; F TORCIA &middot; Q SCANNER &middot; G LASCIA</div>
-      <div class="ver">v0.2</div>
+      <div class="help">PC: WASD MUOVI &middot; MOUSE MIRA &middot; SHIFT CORRI &middot; E AZIONE &middot; F TORCIA &middot; Q SCANNER</div>
+      <div class="ver">v0.3</div>
     </div>
     <div class="panel hidden" id="lobby">
       <div class="sub">CODICE STANZA</div>
       <div id="lcode"></div>
+      <div class="sub">EQUIPAGGIO</div>
       <ul id="lplayers"></ul>
       <div id="lmsg"></div>
-      <button data-act="start" id="bstart">INIZIA</button>
-      <button data-act="leave">ESCI</button>
+      <div class="term">
+        <button data-act="start" id="bstart">INIZIA IL TURNO</button>
+        <button data-act="leave">ESCI</button>
+      </div>
     </div>
   </div>
 

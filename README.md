@@ -7,6 +7,8 @@ Horror co-op 2D per telefono, ispirato a Lethal Company. Grafica pixel a 1 bit, 
 - Hai 3 giorni per raggiungere la **quota**. Se ce la fai, la quota sale; se non ce la fai, sei licenziato.
 - La **torcia** si scarica e si ricarica in nave. Attenzione: i mostri notano la luce puntata addosso.
 - **Correre fa rumore**, gli oggetti pesanti rallentano, lasciare cadere un oggetto fa rumore.
+- Hai 100 di salute (la tuta nella barra si colora di rosso). I mostri caricano, balzano e possono aggrapparsi: tocca ripetutamente per liberarti. Un compagno può aiutarti puntando la torcia sul mostro. In nave la salute si ricarica.
+- Porte a spinta (si aprono andandoci addosso, anche i mostri) e porte blindate a pulsante (i mostri non le aprono: chiudile alle tue spalle).
 - Alcune stanze sono illuminate: si vede meglio, ma anche i mostri ti vedono meglio.
 - La nave ha il pavimento blu, le strisce gialle e nere sulle uscite e le insegne EXIT verdi.
 

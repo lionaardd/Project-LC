@@ -4,6 +4,7 @@ import { hash2 } from './rng.js';
 import { rgb, playerSprites, MONSTER, ITEM_SPR, FLASH_ON, FLASH_OFF, SCANNER, SCANNER_SCREEN, HAND } from './sprites.js';
 import { drawText, textW } from './font.js';
 import { SCRAP } from './data.js';
+import { drawMenu, drawIntro } from './scenes.js';
 
 const BLACK = rgb(3, 3, 4);
 export const COL = {
@@ -114,9 +115,69 @@ export class Renderer {
     }
     this.bR = R; this.bG = G; this.bB = B; this.PW = PW; this.PH = PH;
     this.map = m;
+    this.lightPolys();
+  }
+
+  lightPolys() {
+    const m = this.map;
     this.lampPolys = m.lamps.map(l => visPoly(m, l.x, l.y, 0, TAU, LAMP[l.type].r, 96));
     const sc = m.shipCenter;
     this.shipPoly = visPoly(m, sc.x, sc.y, 0, TAU, LAMP.ship.r, 160);
+    this.doorsDirty = false;
+  }
+
+  // macchia di sangue permanente sul pavimento
+  decal(x, y) {
+    if (!this.bR) return;
+    const { PW, PH } = this;
+    for (let k = 0; k < 3; k++) {
+      const wx = Math.round(x + (Math.random() - 0.5) * 3), wy = Math.round(y + (Math.random() - 0.5) * 2);
+      if (wx < 0 || wy < 0 || wx >= PW || wy >= PH) continue;
+      const tt = tileAt(this.map, Math.floor(wx / T), Math.floor(wy / T));
+      if (tt === WALL) continue;
+      const i = wy * PW + wx;
+      this.bR[i] = 90 + Math.random() * 40; this.bG[i] = 8; this.bB[i] = 10;
+    }
+  }
+
+  pset(wx, wy, c, mk = 1) {
+    const x = Math.round(wx) - this.cx, y = Math.round(wy) - this.cy;
+    if (x < 0 || y < 0 || x >= this.W || y >= this.H) return;
+    const o = y * this.W + x;
+    this.mask[o] = mk; this.spC[o] = c;
+  }
+
+  drawDoor(d) {
+    const v = d.o === 'v';
+    if (d.type === 'push') {
+      // anta che ruota sul cardine
+      const hx = v ? d.x : d.x - 8, hy = v ? d.y - 8 : d.y;
+      const base = v ? Math.PI / 2 : 0, ang = base - d.open * 1.4;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      for (let k = 0; k < 16; k++) for (let w = -1; w <= 1; w++) {
+        const x = hx + ca * k - sa * w, y = hy + sa * k + ca * w;
+        let c = rgb(96, 100, 108);
+        if (k === 0 || k === 15 || w !== 0) c = rgb(60, 63, 68);
+        if (k >= 5 && k <= 9 && w === 0) c = rgb(40, 70, 90);
+        this.pset(x, y, c);
+      }
+    } else {
+      // porta blindata: due ante che rientrano nei muri
+      const L = Math.round(8 * (1 - d.open));
+      for (let k = 0; k < L; k++) for (let w = -2; w <= 1; w++) {
+        const stripe = ((k + (w + 2)) >> 1) & 1 ? rgb(230, 185, 40) : rgb(30, 28, 24);
+        const c = w === -2 || w === 1 ? rgb(70, 74, 80) : stripe;
+        if (v) { this.pset(d.x + w, d.y - 8 + k, c); this.pset(d.x + w, d.y + 7 - k, c); }
+        else { this.pset(d.x - 8 + k, d.y + w, c); this.pset(d.x + 7 - k, d.y + w, c); }
+      }
+    }
+    if (d.btn) {
+      const bx = d.btn.x, by = d.btn.y;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 1; i++) this.pset(bx + i, by + j, rgb(40, 42, 46));
+      const lc = d.target ? rgb(60, 255, 120) : rgb(255, 50, 40);
+      this.pset(bx - 1, by - 1, lc, 3); this.pset(bx, by - 1, lc, 3);
+      this.pset(bx - 1, by + 1, rgb(150, 150, 150)); this.pset(bx, by + 1, rgb(150, 150, 150));
+    }
   }
 
   // ---------- disegno ----------
@@ -174,8 +235,18 @@ export class Renderer {
     return f > 1.5 ? 0.15 : 1;
   }
 
+  menu(t) {
+    drawMenu(this, t);
+    this.ctx.putImageData(this.img, 0, 0);
+  }
+
   draw(g) {
     const { W, H, out } = this;
+    if (g.phase === 'intro') {
+      drawIntro(this, g, g.introT + g.introOff);
+      this.ctx.putImageData(this.img, 0, 0);
+      return;
+    }
     if (g.phase === 'summary' || g.phase === 'gameover' || g.phase === 'wait' || !this.bR) {
       out.fill(BLACK);
       const lines = (g.phase === 'wait' ? 'CONNESSIONE...' : g.msg || '').split('\n');
@@ -192,12 +263,14 @@ export class Renderer {
     this.cx = cx; this.cy = cy;
     const t = g.time;
 
+    if (this.doorsDirty) this.lightPolys();
     // ---- entità ordinate per profondità ----
     this.mask.fill(0);
+    for (const d of this.map.doors) if (Math.abs(d.x - v.x) < W / 2 + 16 && Math.abs(d.y - v.y) < H / 2 + 16) this.drawDoor(d);
     const ents = [];
     for (const p of g.players.values()) ents.push({ y: p.y - (p.alive ? 0 : 10), p });
     for (const it of g.items) if (it.state === 0) ents.push({ y: it.y - 2, it });
-    for (const m of g.monsters) ents.push({ y: m.y, m });
+    for (const m of g.monsters) ents.push({ y: m.atk === 3 ? m.y + 8 : m.y, m });
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) {
       if (e.p) {
@@ -216,11 +289,14 @@ export class Renderer {
         const sp = ITEM_SPR[SCRAP[e.it.type].s];
         this.stamp(sp, e.it.x - sp.w / 2, e.it.y - sp.h / 2);
       } else {
-        const m = e.m, sp = MONSTER[Math.floor(m.anim * 10) & 1];
+        const m = e.m, sp = MONSTER[Math.floor(m.anim * (m.atk === 3 ? 25 : 10)) & 1];
         const d = Math.hypot(m.x - v.x, m.y - v.y);
-        this.stamp(sp, m.x - sp.w / 2, m.y - sp.h / 2, Math.cos(m.a) < 0, (m.st >= 1 && d < 90) || d < 35);
+        const jit = m.atk === 1 || m.atk === 3 ? (Math.random() - 0.5) * 3 : 0;
+        this.stamp(sp, m.x - sp.w / 2 + jit, m.y - sp.h / 2 + jit, Math.cos(m.a) < 0, (m.st >= 1 && d < 90) || d < 35 || m.atk >= 1);
       }
     }
+
+    for (const pt of g.parts) this.pset(pt.x, pt.y - pt.z, rgb(150, 12, 14));
 
     // ---- luci ----
     const lx = this.lx;
@@ -370,6 +446,9 @@ export class Renderer {
       if (pr.k === 'pick') {
         this.blit(HAND, sx - HAND.w / 2, sy - 20 + bob);
         this.text(pr.label, sx - textW(pr.label) / 2, sy - 27 + bob, 1, COL.cyan);
+      } else if (pr.k === 'btn') {
+        this.brackets(sx, sy, 5, COL.amber);
+        this.text(pr.label, sx - textW(pr.label) / 2, sy - 13 + bob, 1, COL.amber);
       } else if (pr.k === 'launch') {
         this.text(pr.label, sx - textW(pr.label) / 2, sy - 14 + bob, 1, g.launchArm > 0 ? COL.red : COL.amber);
         this.brackets(sx, sy, 6, g.launchArm > 0 ? COL.red : COL.amber);
@@ -427,6 +506,37 @@ export class Renderer {
       const n = String(Math.ceil(g.scanCd));
       drawText(this.out, W, H, n, scx + (sc.w - textW(n)) / 2, scy, COL.amber, 1, null);
     } else drawText(this.out, W, H, 'OK', scx + 1, scy, COL.green, 1, null);
+
+    // salute: la tuta si colora di rosso dal basso
+    const hsl = { x: x0 - S - gap, y: y0, w: S, h: S };
+    this.slots.hp = hsl;
+    const suit = playerSprites(me.id).front[0];
+    const lowHp = me.hp < 35;
+    this.frameRect(hsl.x, hsl.y, S, S, lowHp && Math.floor(t * 4) & 1 ? COL.red : COL.frame, COL.slot);
+    const dmgRows = Math.round(suit.h * (1 - me.hp / 100));
+    const sx0 = hsl.x + Math.round((S - suit.w) / 2), sy0 = hsl.y + Math.round((S - suit.h) / 2);
+    for (let j = 0; j < suit.h; j++) for (let i = 0; i < suit.w; i++) {
+      const k = j * suit.w + i;
+      if (!suit.m[k]) continue;
+      const hurt = suit.m[k] !== 2 && j >= suit.h - dmgRows;
+      this.px(sx0 + i, sy0 + j, hurt ? rgb(200 - (j & 1) * 40, 20, 20) : suit.m[k] === 2 ? rgb(8, 8, 10) : rgb(150, 155, 150));
+    }
+    // vignetta rossa: colpo subito o salute bassa
+    const vig = Math.max(g.hurtT * 2, lowHp && alive ? 0.35 + 0.15 * Math.sin(t * 6) : 0);
+    if (vig > 0) {
+      const red = rgb(150, 0, 0);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const e = Math.min(x, y, W - 1 - x, H - 1 - y) / 40;
+        if (e < 1 && (1 - e) * vig > BAYER[((y & 3) << 2) | (x & 3)] + 0.15) this.out[y * W + x] = red;
+      }
+    }
+    if (alive && me.latched >= 0) {
+      const msg = 'TOCCA PIU VOLTE PER LIBERARTI!';
+      if (Math.floor(t * 6) & 1) this.text(msg, (W - textW(msg)) / 2, 40, 1, COL.red);
+      const bw = 90, bx = Math.round((W - bw) / 2);
+      this.frameRect(bx, 48, bw, 6, COL.text, COL.slot);
+      this.rect(bx + 2, 50, Math.round((bw - 4) * Math.min(1, me.struggle)), 2, COL.cyan);
+    }
 
     if (alive && me.stam < g.STAM - 0.01) {
       this.rect(x0, y0 - 14, S * 3 + gap * 2, 2, rgb(30, 30, 30));

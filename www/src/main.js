@@ -168,7 +168,7 @@ function frame(t) {
   if (game) {
     game.update(dt);
     if (input.consume('exit') && confirm('Uscire dalla partita?')) exitToMenu();
-  }
+  } else renderer.menu(t / 1000);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
