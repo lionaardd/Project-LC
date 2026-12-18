@@ -21,4 +21,4 @@ export const TOOL_KEYS = Object.keys(TOOLS);
 
 export const BODY_W = 0.6, HEAVY_W = 0.4, BODY_FINE = 25;
 export const START_QUOTA = 200;
-export const DAY_LEN = 540; // secondi reali per 08:00 -> 24:00
+export const DAY_LEN = 600; // secondi reali per 08:00 -> 24:00

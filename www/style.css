@@ -61,3 +61,6 @@ input::placeholder { color: rgba(255, 190, 60, .35); }
 #joyL::after { content: ''; position: absolute; left: 50%; top: 50%; width: 148px; height: 148px; transform: translate(-50%, -50%); border-radius: 50%; border: 2px dashed rgba(220, 226, 216, .15); }
 #joyL.run::after { border-color: rgba(255, 190, 60, .7); border-style: solid; }
 #joyL.run .knob { background: rgba(255, 190, 60, .55); }
+
+.check { display: flex; align-items: center; gap: 8px; padding: 4px 8px; color: var(--fg); opacity: .8; }
+.check input { width: 18px; height: 18px; accent-color: #ffbe3c; border: 0; }

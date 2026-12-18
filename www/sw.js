@@ -1,5 +1,5 @@
 // Cambia VERSION a ogni release per forzare l'aggiornamento della PWA
-const VERSION = 'plc-0.4.1';
+const VERSION = 'plc-0.5.0';
 const ASSETS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/peerjs.min.js',
   'src/main.js', 'src/game.js', 'src/render.js', 'src/map.js', 'src/light.js', 'src/audio.js',

@@ -1,8 +1,9 @@
-import { generate, T, MW, MH, FLOOR, SHIP, CONSOLE, WALL, tileAt, bfs, los } from './map.js';
+import { generate, T, MW, MH, FLOOR, SHIP, CONSOLE, WALL, tileAt, bfs, los, solidT, EXT } from './map.js';
 import { SCRAP, TOOLS, START_QUOTA, DAY_LEN, BODY_W, HEAVY_W, BODY_FINE } from './data.js';
 import { audio } from './audio.js';
 import { INTRO_FULL, INTRO_SHORT_FROM, FIRED_LEN } from './scenes.js';
 import { makeMonster, updateMonsters, updateHazards, hitMonster, KINDS, A_NONE, A_LATCH, A_LUNGE, A_RECOVER, C_ST, I_ST, angDiff } from './monsters.js';
+const MODES = ['', 'ceil', 'head', 'crawl', 'roam', 'crank', 'pop', 'idle', 'rage', 'hunt'];
 
 const WALK = 34, RUN = 56, STAM = 2.6, NET_DT = 1 / 15, R = 2.9;
 const SCAN_CD = 5, SCAN_DUR = 3.2, SCAN_R = 130, SCARE_LEN = 1.7, REACH = 16, SWING_CD = 0.7;
@@ -22,6 +23,7 @@ export class Game {
     this.STAM = STAM; this.DAY_LEN = DAY_LEN; this.SCARE_LEN = SCARE_LEN;
     this.time = 0; this.scan = null; this.scare = 0; this.prompt = null; this.litT = null;
     this.hurtT = 0; this.parts = []; this.splats = [];
+    this.clips = new Map(); this.clipSeq = 0; this.mimicSpawned = false;
     this.monPass = (t, idx) => {
       if (t !== FLOOR) return false;
       const di = this.map.doorAt[idx];
@@ -143,6 +145,28 @@ export class Game {
     }
   }
 
+  // ---------- voci registrate per il mimo ----------
+  addClip(pid, id, data, sr = 16000) {
+    if (!this.clips.has(pid)) this.clips.set(pid, []);
+    const arr = this.clips.get(pid);
+    arr.push({ id, data, sr });
+    if (arr.length > 8) arr.shift();
+  }
+
+  spawnMimic() {
+    const pids = [...this.clips.keys()].filter(pid => this.clips.get(pid).length && this.players.has(pid));
+    if (!pids.length) return;
+    const rooms = this.map.rooms.slice(1).sort(() => Math.random() - 0.5);
+    for (const rm of rooms) {
+      const x = (rm.x + Math.floor(rm.w / 2)) * T + 4, y = (rm.y + Math.floor(rm.h / 2)) * T + 4;
+      if ([...this.players.values()].some(p => Math.hypot(p.x - x, p.y - y) < 200)) continue;
+      const m = makeMonster({ kind: 'mimic', x, y, skin: pids[Math.floor(Math.random() * pids.length)] }, this.monsters.length);
+      this.monsters.push(m);
+      this.mimicSpawned = true;
+      return;
+    }
+  }
+
   // ---------- giorno ----------
   dayMsg() {
     return { t: 'day', seed: this.map.seed, day: this.day, quota: this.quota, total: this.total, cycle: this.cycle, ids: [...this.players.keys()] };
@@ -166,6 +190,7 @@ export class Game {
       const tor = this.torchItem(p); if (tor) p.bat = Math.max(p.bat, 100);
     }
     this.monsters = this.map.monsters.map((s, i) => makeMonster(s, i));
+    this.mimicSpawned = false;
     if (this.net) this.net.broadcast(d);
   }
 
@@ -211,6 +236,9 @@ export class Game {
     }
     this.litT = lit;
   }
+
+  inFacility(p) { return tileAt(this.map, Math.floor(p.x / T), Math.floor(p.y / T)) === FLOOR; }
+  ambient() { return Math.max(0.08, 0.8 - 0.72 * Math.min(1, this.clock / DAY_LEN)); }
 
   isLit(p) { return !!this.litT && this.litT[Math.floor(p.y / T) * MW + Math.floor(p.x / T)] === 1; }
 
@@ -564,6 +592,24 @@ export class Game {
       }
       case 'tbeep': { const v = near(e.x, e.y, 200); if (v) audio.tbeep(v); break; }
       case 'fired': audio.fired(); break;
+      case 'snap': { const v = near(e.x, e.y, 200); if (v) audio.snapNeck(Math.max(0.3, v), pan(e.x - L.x)); break; }
+      case 'rustle': if (mon) { const v = near(mon.x, mon.y, 140); if (v) audio.rustle(v, pan(mon.x - L.x)); } break;
+      case 'hiss': if (mon) { const v = near(mon.x, mon.y, 160); if (v) audio.hiss(0.3 + v * 0.7, pan(mon.x - L.x)); } break;
+      case 'chirp': if (mon) { const v = near(mon.x, mon.y, 150); if (v) audio.chirp(v, pan(mon.x - L.x), !!e.a); } break;
+      case 'crank': break;
+      case 'pop': if (mon) { const v = near(mon.x, mon.y, 300); audio.boing(Math.max(0.2, v), pan(mon.x - L.x)); audio.shriek(0.2 + v * 0.7, pan(mon.x - L.x), 1.25); this.shake = Math.max(this.shake, v); } break;
+      case 'shy': if (mon) { const v = near(mon.x, mon.y, 300); audio.shriek(e.id === this.localId ? 1 : 0.15 + v * 0.6, pan(mon.x - L.x), 0.7); if (e.id === this.localId) { this.shake = 1; try { navigator.vibrate && navigator.vibrate([400, 100, 400]); } catch (_) { } } } break;
+      case 'mimic': {
+        if (!mon) break;
+        const arr = this.clips.get(e.pid) || [...this.clips.values()].flat();
+        const clip = arr && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
+        const me = this.me, d = Math.hypot(mon.x - L.x, mon.y - L.y);
+        if (clip && d < 190) {
+          const muff = me && me.alive && !los(this.map, L.x, L.y, mon.x, mon.y);
+          mon.talkT = audio.playClip(clip, Math.pow(1 - d / 190, 1.3) * (muff ? 0.5 : 1), pan(mon.x - L.x), muff);
+        }
+        break;
+      }
       case 'door': {
         const d = this.map.doors[e.id];
         if (!d) break;
@@ -593,7 +639,7 @@ export class Game {
     const s = {
       t: 's', ph: this.phase, ck: r1(this.clock), pt: r1(this.phaseT), msg: this.msg, g: this.gain, tot: this.total, cr: this.credits,
       ms: this.monsters.map(m => [Math.round(m.x), Math.round(m.y), m.st, r2(m.a), m.atk, KINDS.indexOf(m.kind), m.dead ? 1 : 0,
-        m.kind === 'flea' ? ['ceil', 'head', 'crawl'].indexOf(m.mode) : (m.moving ? 1 : 0), m.stun > 0 ? 1 : 0]),
+        Math.max(0, MODES.indexOf(m.mode)), m.stun > 0 ? 1 : 0, m.moving ? 1 : 0, m.skin ?? -1]),
       ds: this.map.doors.map(d => d.target),
       mi: this.map.mines.map(m => m.st),
       tu: this.map.turrets.map(t => [r2(t.a), t.st]),
@@ -632,7 +678,7 @@ export class Game {
       let it = this.items[i];
       if (!it) it = this.items[i] = { id: i };
       Object.assign(it, { state: st, kind, type, value, bat, owner });
-      if (st === 0) { it.x = x; it.y = y; }
+      if (st === 0 || st === 4) { it.x = x; it.y = y; }
     });
     this.items.length = s.it.length;
     const me = this.me;
@@ -655,11 +701,10 @@ export class Game {
       p.torch = !!(fl & F.torch); p.run = !!(fl & F.run); p.moving = !!(fl & F.moving); p.inShip = !!(fl & F.inShip);
       p.talk = !!(fl & F.talk); p.walkie = !!(fl & F.walkie); p.tumble = fl & F.tumble ? 0.1 : 0; p.swingT = fl & F.swing ? 0.2 : 0;
     }
-    s.ms.forEach(([x, y, st, a, atk, ki, dead, mode, stun], i) => {
+    s.ms.forEach(([x, y, st, a, atk, ki, dead, mode, stun, moving, skin], i) => {
       let m = this.monsters[i];
-      if (!m) m = this.monsters[i] = { id: i, x, y, a, anim: 0, sndT: 1 + Math.random(), growlT: 0 };
-      Object.assign(m, { tx: x, ty: y, st, ta: a, atk, kind: KINDS[ki], dead: !!dead, stun: stun ? 1 : 0 });
-      if (m.kind === 'flea') m.mode = ['ceil', 'head', 'crawl'][mode]; else m.moving = !!mode;
+      if (!m) m = this.monsters[i] = { id: i, x, y, a, anim: 0, sndT: 1 + Math.random(), growlT: 0, talkT: 0 };
+      Object.assign(m, { tx: x, ty: y, st, ta: a, atk, kind: KINDS[ki], dead: !!dead, stun: stun ? 1 : 0, mode: MODES[mode], moving: !!moving, skin });
     });
     this.monsters.length = s.ms.length;
     if (s.ds) s.ds.forEach((t, i) => { const d = this.map.doors[i]; if (d) d.target = t; });
@@ -672,7 +717,7 @@ export class Game {
   solid(x, y, mon) {
     const tx = Math.floor(x / T), ty = Math.floor(y / T);
     const t = tileAt(this.map, tx, ty);
-    if (t === WALL || (mon && t !== 0)) return true;
+    if (solidT(t) || (mon && t !== 0)) return true;
     const di = this.map.doorAt[ty * MW + tx];
     return di >= 0 && this.map.doors[di].open < 0.6;
   }
@@ -963,6 +1008,8 @@ export class Game {
       }
       updateMonsters(this, dt);
       updateHazards(this, dt);
+      if (this.net && !this.mimicSpawned && this.clock > 45 && this.clips.size) this.spawnMimic();
+      for (const m of this.monsters) if (m.carry >= 0 && this.items[m.carry]) { this.items[m.carry].x = m.x; this.items[m.carry].y = m.y - 4; }
       if (this.clock >= DAY_LEN) this.beginLeave('MEZZANOTTE: LA NAVE PARTE');
       else if (this.players.size && ![...this.players.values()].some(p => p.alive)) this.beginLeave('EQUIPAGGIO PERDUTO', true);
     } else if (this.phase === 'leaving') {
@@ -1033,10 +1080,13 @@ export class Game {
       if (m.sndT <= 0) {
         if (m.kind === 'statue') { m.sndT = 0.25; if (m.moving && d < 170) audio.statueStep(Math.pow(1 - d / 170, 1.4) * 0.6, pan(m.x - L.x)); }
         else if (m.kind === 'blind') { m.sndT = m.st === C_ST ? 0.3 : 1.4 + Math.random() * 2; if (d < 170) audio.sniff(Math.pow(1 - d / 170, 1.5) * 0.5, pan(m.x - L.x), m.st === C_ST); }
-        else {
+        else if (m.kind === 'crawler' || m.kind === 'flea') {
           m.sndT = m.st === C_ST ? 0.18 + Math.random() * 0.2 : 0.8 + Math.random() * 1.8;
           if (d < 170) audio.skitter(Math.pow(1 - d / 170, 1.6) * 0.55, pan(m.x - L.x), m.st === C_ST);
-        }
+        } else if ((m.kind === 'jester' && m.mode === 'pop') || (m.kind === 'shy' && m.mode === 'hunt')) {
+          m.sndT = 0.16;
+          if (d < 200) audio.statueStep(Math.pow(1 - d / 200, 1.2) * 0.8, pan(m.x - L.x));
+        } else m.sndT = 1;
       }
       if (m.st === C_ST && m.kind === 'crawler') {
         m.growlT -= dt;
@@ -1044,6 +1094,24 @@ export class Game {
       }
       if (m.st >= I_ST && d < 110) fear = Math.max(fear, 1 - d / 110);
       else if (d < 45) fear = Math.max(fear, (1 - d / 45) * 0.6);
+    }
+    for (const m of this.monsters) {
+      m.talkT = Math.max(0, (m.talkT || 0) - dt);
+      const d = dist(m, L);
+      if (m.kind === 'jester') {
+        const want = !m.dead && m.mode === 'crank' && this.phase === 'play';
+        if (want && !m.mb) m.mb = audio.musicBox();
+        if (!want && m.mb) { m.mb.stop(); m.mb = null; }
+        if (m.mb) m.mb.set(Math.max(0, 1 - d / 260) * 0.5, pan(m.x - L.x));
+      }
+      if (m.kind === 'shy' && m.mode === 'idle' && this.phase === 'play') {
+        m.sobT = (m.sobT || 2) - dt;
+        if (m.sobT <= 0) { m.sobT = 2.5 + Math.random() * 3; if (d < 140) audio.sob(Math.pow(1 - d / 140, 1.4), pan(m.x - L.x)); }
+      }
+      if (m.kind === 'hoarder' && this.phase === 'play' && m.st !== C_ST) {
+        m.chT = (m.chT || 3) - dt;
+        if (m.chT <= 0) { m.chT = 3 + Math.random() * 5; if (d < 120) audio.chirp(Math.pow(1 - d / 120, 1.4) * 0.6, pan(m.x - L.x)); }
+      }
     }
     // torrette: raffiche
     for (const t of this.map.turrets) {
@@ -1065,5 +1133,9 @@ export class Game {
     }
   }
 
-  destroy() { audio.ambientStop(); if (this.introSnd) this.introSnd.stop(0.2); }
+  destroy() {
+    audio.ambientStop();
+    if (this.introSnd) this.introSnd.stop(0.2);
+    for (const m of this.monsters) if (m.mb) { m.mb.stop(); m.mb = null; }
+  }
 }

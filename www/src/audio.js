@@ -368,6 +368,67 @@ export const audio = {
   // voce via walkie: rumore di linea
   squelch(v = 0.12) { if (ctx) noise(ctx.currentTime, 0.12, v, 0, 'bandpass', 2500, 2, 0.003); },
 
+  // collo spezzato
+  snapNeck(v = 1, p = 0) { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.03, v, p, 'highpass', 2500, 0.8, 0.001); noise(t + 0.04, 0.05, v * 0.8, p, 'bandpass', 900, 2, 0.001); tone(t, 'square', 140, 60, 0.06, v * 0.4, p, 0.001); },
+  rustle(v, p) { if (ctx) noise(ctx.currentTime, 0.4, v * 0.4, p, 'bandpass', 2500, 0.8, 0.05); },
+  hiss(v, p) { if (!ctx) return; const t = ctx.currentTime; const f = noise(t, 0.9, v * 0.6, p, 'bandpass', 3200, 1.5, 0.05); f.frequency.linearRampToValueAtTime(1800, t + 0.9); tone(t, 'sawtooth', 90, 70, 0.9, v * 0.3, p, 0.05); },
+  // "yippee" del raccattatore
+  chirp(v, p, angry) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (angry) { for (let k = 0; k < 4; k++) tone(t + k * 0.06, 'square', 1800, 2600, 0.05, v * 0.25, p, 0.002); return; }
+    tone(t, 'triangle', 1100, 1500, 0.09, v * 0.35, p, 0.005);
+    tone(t + 0.12, 'triangle', 1500, 2300, 0.16, v * 0.35, p, 0.005);
+  },
+  sob(v, p) { if (!ctx) return; const t = ctx.currentTime; for (let k = 0; k < 3; k++) { const f = noise(t + k * 0.35, 0.25, v * 0.35, p, 'bandpass', 600 + k * 40, 6, 0.08); } tone(t, 'sine', 330, 300, 0.9, v * 0.08, p, 0.2); },
+  // urlo del timido / giullare che esplode
+  shriek(v, p, rate = 0.8) { if (!this.play('scare', v, p, rate)) this.screech(v, p); },
+  boing(v, p) { if (!ctx) return; const t = ctx.currentTime; const o = tone(t, 'sine', 180, 900, 0.4, v * 0.5, p, 0.003); },
+  // carillon del giullare: melodia popolare, sempre più veloce
+  musicBox() {
+    if (!ctx) return null;
+    const g = ctx.createGain(); g.gain.value = 0;
+    const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (pn) { g.connect(pn); pn.connect(out); } else g.connect(out);
+    const notes = [60, 60, 62, 62, 64, 67, 64, 60, 60, 60, 62, 62, 64, 60, 55, 55, 60, 60, 62, 62, 64, 67, 64, 60, 69, 62, 65, 64, 60];
+    let i = 0, step = 0.32, alive = true;
+    const tick = () => {
+      if (!alive) return;
+      const t = ctx.currentTime, f = 440 * Math.pow(2, (notes[i % notes.length] + 12 - 69) / 12);
+      for (const [mul, a] of [[1, 0.5], [2, 0.15], [3.01, 0.06]]) {
+        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * mul;
+        const e = ctx.createGain(); env(e, t, 0.003, a, 0.5); o.connect(e); e.connect(g); o.start(t); o.stop(t + 0.6);
+      }
+      i++; step = Math.max(0.11, step * 0.985);
+      setTimeout(tick, step * 1000);
+    };
+    tick();
+    return {
+      set(v, p) { g.gain.setTargetAtTime(v, ctx.currentTime, 0.1); if (pn) pn.pan.setTargetAtTime(Math.max(-1, Math.min(1, p)), ctx.currentTime, 0.1); },
+      stop() { alive = false; g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); setTimeout(() => { try { g.disconnect(); } catch (_) { } }, 400); },
+    };
+  },
+  // voce registrata (mu-law 8 bit) riprodotta nel mondo, per il mimo
+  playClip(clip, v, p, muffled) {
+    if (!ctx || !clip) return 0;
+    if (!clip.buf) {
+      const n = clip.data.length, b = ctx.createBuffer(1, n, clip.sr || 16000), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) {
+        const u = ~clip.data[i] & 0xff, sign = u & 0x80, exp = (u >> 4) & 7, man = u & 15;
+        let x = ((man << 3) + 0x84) << exp; x -= 0x84;
+        d[i] = (sign ? -x : x) / 32768;
+      }
+      clip.buf = b;
+    }
+    const s = ctx.createBufferSource(); s.buffer = clip.buf;
+    s.playbackRate.value = 0.94 + Math.random() * 0.08;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = muffled ? 650 : 7000;
+    const g = ctx.createGain(); g.gain.value = v * 1.6;
+    s.connect(f); f.connect(g); g.connect(dest(p));
+    s.start();
+    return clip.buf.duration;
+  },
+
   ui() { if (ctx) tone(ctx.currentTime, 'square', 880, 880, 0.03, 0.06, 0); },
 };
 

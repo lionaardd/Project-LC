@@ -17,6 +17,8 @@ input.onTap = (x, y) => (game ? game.tap(x, y) : false);
 let game = null, session = null, hostStart = null, roster = [], myId = 0;
 
 try { $('#name').value = localStorage.getItem('plc-name') || ''; } catch (_) { }
+try { $('#mimicok').checked = localStorage.getItem('plc-mimic') !== '0'; } catch (_) { }
+$('#mimicok').addEventListener('change', e => { try { localStorage.setItem('plc-mimic', e.target.checked ? '1' : '0'); } catch (_) { } });
 
 const clean = n => String(n || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, 10) || 'ANONIMO';
 function getName() {
@@ -48,7 +50,20 @@ function startGame(opts) {
   $('#mic').classList.toggle('hidden', !opts.net || transport !== 'peer');
   if (opts.net && transport === 'peer' && session && session.peer) {
     voice.start(session.peer).then(() => { syncVoice(); updateMicBtn(); });
-  }
+  } else if (opts.net && params.get('mic') === '1') voice.initMic();
+  // frasi registrate: vanno all'host, che le gira a tutti (servono al mimo)
+  voice.onClip = (data, sr) => {
+    if (!game || !session) return;
+    if (game.isHost) shareClip(myId, data, sr);
+    else session.send({ t: 'clip', data: data.buffer.slice(0), sr });
+  };
+}
+
+let clipSeq = 0;
+function shareClip(pid, data, sr) {
+  const id = clipSeq++;
+  game.addClip(pid, id, data, sr);
+  session.broadcast({ t: 'clip', pid, id, data: data.buffer.slice(0), sr });
 }
 
 // ---------- chat vocale ----------
@@ -166,6 +181,7 @@ function startHost() {
         return;
       }
       const id = byKey.get(key);
+      if (id != null && game && msg.t === 'clip') { shareClip(id, new Uint8Array(msg.data), msg.sr); return; }
       if (id != null && game) game.onClientMsg(id, msg);
     },
     onLeave(key) {
@@ -203,6 +219,7 @@ function startJoin() {
       } else if (msg.t === 'full') exitToMenu('STANZA PIENA');
       else if (msg.t === 'roster') { roster = msg.roster; if (game) { game.setRoster(roster); syncVoice(); } else renderRoster(roster); }
       else if (msg.t === 'start') { if (!game) startGame({ isHost: false, net: session, localId: myId, roster }); }
+      else if (msg.t === 'clip') { if (game) game.addClip(msg.pid, msg.id, new Uint8Array(msg.data), msg.sr); }
       else if (game) game.onHostMsg(msg);
     },
   });

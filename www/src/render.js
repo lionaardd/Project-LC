@@ -1,7 +1,7 @@
-import { T, MW, MH, WALL, FLOOR, SHIP, CONSOLE, tileAt } from './map.js';
+import { T, MW, MH, WALL, FLOOR, SHIP, CONSOLE, OUT, ROCK, EXT, tileAt, solidT } from './map.js';
 import { visPoly } from './light.js';
 import { hash2 } from './rng.js';
-import { rgb, playerSprites, MONSTER, ITEM_SPR, FLASH_ON, FLASH_OFF, SCANNER, SCANNER_SCREEN, HAND, TOOL_SPR, STATUE, BLIND, FLEA, MINE, TURRET } from './sprites.js';
+import { rgb, playerSprites, MONSTER, ITEM_SPR, FLASH_ON, FLASH_OFF, SCANNER, SCANNER_SCREEN, HAND, TOOL_SPR, STATUE, BLIND, FLEA, MINE, TURRET, SHADOW, HOARDER, JESTER_BOX, JESTER_OPEN, SHY } from './sprites.js';
 import { castRay } from './light.js';
 import { TOOLS } from './data.js';
 import { drawText, textW } from './font.js';
@@ -23,6 +23,7 @@ export const LAMP = {
   emerg: { c: [255, 45, 35], r: 56, a: 0.85 },
   exit: { c: [60, 255, 130], r: 30, a: 0.9 },
   ship: { c: [190, 215, 255], r: 84, a: 0.9 },
+  flood: { c: [235, 240, 255], r: 95, a: 0.85 },
 };
 export const VIEW_H = 180;
 
@@ -60,7 +61,7 @@ export class Renderer {
     const PW = MW * T, PH = MH * T, N = PW * PH;
     const R = new Uint8Array(N), G = new Uint8Array(N), B = new Uint8Array(N), s = m.seed;
     const set = (wx, wy, r, g, b) => { const k = wy * PW + wx; R[k] = r; G[k] = g; B[k] = b; };
-    const isWall = (tx, ty) => tileAt(m, tx, ty) === WALL;
+    const isWall = (tx, ty) => solidT(tileAt(m, tx, ty));
     const nearShip = (tx, ty) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const t = tileAt(m, tx + dx, ty + dy); if (t === SHIP || t === CONSOLE) return true; } return false; };
     for (let ty = 0; ty < MH; ty++) for (let tx = 0; tx < MW; tx++) {
       const i = ty * MW + tx, t = m.g[i];
@@ -105,6 +106,20 @@ export class Renderer {
             if ((px === 1 || px === 6) && (py === 1 || py === 6)) { r = 130; g = 145; b = 160; }
             set(wx, wy, r, g, b);
           }
+        } else if (t === OUT) {
+          // regolite polverosa con sassolini
+          let c = 62 + tone * 10 + n * 1.5;
+          const peb = hash2(wx >> 1, wy >> 1, s + 21) < 0.04;
+          if (peb) c += 30;
+          if (hash2(tx >> 1, ty >> 1, s + 22) < 0.2) c -= 8;
+          set(wx, wy, c + 6, c, c - 6);
+        } else if (t === ROCK) {
+          const top = tileAt(m, tx, ty - 1) !== ROCK, bot = tileAt(m, tx, ty + 1) !== ROCK;
+          let c = 70 - py * 3 + n;
+          if (top && py < 2) c += 30;
+          if (bot && py > 5) c -= 25;
+          if (((px * 7 + py * 13 + tx * 3) % 11) === 0) c -= 14;
+          set(wx, wy, c + 4, c, c - 4);
         } else if (t === CONSOLE) {
           let c = [44, 46, 54];
           if (px === 0 || py === 0 || px === 7 || py === 7) c = [90, 95, 105];
@@ -116,6 +131,8 @@ export class Renderer {
       }
     }
     this.bR = R; this.bG = G; this.bB = B; this.PW = PW; this.PH = PH;
+    // all'aperto: luce ambiente della luna (cala con l'ora)
+    this.outCol = EXT + 1;
     this.map = m;
     this.lightPolys();
   }
@@ -293,7 +310,7 @@ export class Renderer {
     const ents = [];
     for (const p of g.players.values()) if (p.alive) ents.push({ y: p.y, p });
     for (const it of g.items) {
-      if (it.state === 0) ents.push({ y: it.y - 2, it });
+      if (it.state === 0 || it.state === 4) ents.push({ y: it.y - 2, it });
       else if (it.state === 1 && it.kind === 'b') { const o = g.players.get(it.owner); if (o) ents.push({ y: o.y - 3, it, drag: o }); }
     }
     for (const m of g.monsters) if (!m.dead && !(m.kind === 'flea' && m.mode === 'ceil')) ents.push({ y: m.atk === 3 || m.mode === 'head' ? m.y + 12 : m.y, m });
@@ -354,16 +371,20 @@ export class Renderer {
     // ---- composizione ----
     const { mask, spC, bR, bG, bB, PW, PH } = this;
     const me = g.me;
+    const amb = g.ambient ? g.ambient() : 0, outPx = this.outCol * T;
+    const aR = 120 * amb, aG = 128 * amb, aB = 160 * amb;
     const noise = g.fear * 0.18 + (me && !me.alive ? 0.12 : 0) + g.shake * 0.1;
     for (let y = 0, i = 0; y < H; y++) {
       const wy = cy + y, inY = wy >= 0 && wy < PH, brow = wy * PW, by = (y & 3) << 2;
       for (let x = 0; x < W; x++, i++) {
         const mk = mask[i];
         if (mk === 3) { out[i] = spC[i]; continue; }
-        const i4 = i << 2, lr = ld[i4], lg = ld[i4 + 1], lb = ld[i4 + 2];
+        const i4 = i << 2, wxx = cx + x;
+        let lr = ld[i4], lg = ld[i4 + 1], lb = ld[i4 + 2];
+        if (wxx < outPx && amb > 0) { lr += aR; lg += aG; lb += aB; }
         let mx = lr > lg ? lr : lg; if (lb > mx) mx = lb;
         if (mx < 3 || mk === 2) { out[i] = BLACK; continue; }
-        let I = mx / 255;
+        let I = mx / 255; if (I > 1) I = 1;
         if (noise > 0) I += (Math.random() - 0.5) * noise;
         let q = Math.floor(I * 4 + BAYER[by | (x & 3)]) / 4;
         let r, gg, b;
@@ -442,7 +463,25 @@ export class Renderer {
   drawMonster(g, m, v) {
     const d = Math.hypot(m.x - v.x, m.y - v.y);
     let sp, emis = false, jit = 0;
+    if (m.kind === 'mimic') {
+      // ha la tuta di un compagno; quando si scopre gli occhi diventano rossi
+      const set = playerSprites(m.skin >= 0 ? m.skin : 0);
+      const s = Math.sin(m.a), c = Math.cos(m.a);
+      const dir = Math.abs(s) > Math.abs(c) * 0.8 ? (s > 0 ? 'front' : 'back') : 'side';
+      const spm = set[dir][m.moving ? 1 + (Math.floor(m.anim * 4) & 1) : 0];
+      const left = m.x - spm.w / 2, top = m.y + 4 - spm.h;
+      this.stamp(spm, left, top, dir === 'side' && c < 0);
+      if (m.st === 2 && dir !== 'back') { this.pset(left + 4, top + 4, rgb(255, 30, 30), 3); this.pset(left + 6, top + 4, rgb(255, 30, 30), 3); }
+      return;
+    }
     if (m.kind === 'statue') sp = STATUE[m.moving ? Math.floor(m.anim * 6) & 1 : 0];
+    else if (m.kind === 'shadow') { sp = SHADOW[Math.floor(m.anim * 5) & 1]; emis = d < 60; }
+    else if (m.kind === 'hoarder') sp = HOARDER[Math.floor(m.anim * 8) & 1];
+    else if (m.kind === 'jester') {
+      if (m.mode === 'pop') { sp = JESTER_OPEN[Math.floor(m.anim * 4) & 1]; emis = true; }
+      else { sp = JESTER_BOX; if (m.mode === 'crank') jit = Math.sin(m.anim * 20) > 0 ? 1 : 0; }
+    }
+    else if (m.kind === 'shy') { sp = SHY[m.mode === 'hunt' ? Math.floor(m.anim * 6) & 1 : 0]; if (m.mode === 'rage') jit = (Math.random() - 0.5) * 3; }
     else if (m.kind === 'blind') sp = BLIND[Math.floor(m.anim * 6) & 1];
     else if (m.kind === 'flea') { sp = FLEA[Math.floor(m.anim * 12) & 1]; emis = d < 40; }
     else {
@@ -511,7 +550,8 @@ export class Renderer {
       if (l.type === 'fluo') this.rect(sx - 4, sy - 1, 8, 2, c);
       else if (l.type === 'sodium') this.rect(sx - 2, sy - 1, 4, 3, c);
       else if (l.type === 'emerg') this.rect(sx - 1, sy - 1, 3, 3, c);
-      else { this.rect(sx - 4, sy - 2, 9, 5, rgb(10, 60, 30)); this.text('EXIT', sx - 7, sy - 2, 1, COL.green); }
+      else if (l.type === 'flood') { this.rect(sx - 2, sy - 1, 5, 3, c); }
+      else { const lab = l.label || 'EXIT', w = textW(lab); this.rect(sx - w / 2 - 2, sy - 2, w + 4, 7, rgb(10, 60, 30)); this.text(lab, sx - w / 2, sy - 1, 1, COL.green); }
     }
     // scanner
     if (g.scan) {
@@ -545,6 +585,15 @@ export class Renderer {
           this.text('!!', mxs - 3, mys - 16, 1, COL.red);
         }
       }
+    }
+    // il mimo ha anche il nome del compagno e "parla"
+    for (const m of g.monsters) {
+      if (m.dead || m.kind !== 'mimic' || m.skin < 0) continue;
+      const nm = g.players.get(m.skin)?.name || '';
+      const lx = Math.round(m.x - cx), ly = Math.round(m.y - 6 - cy);
+      if (lx < 0 || ly < 0 || lx >= this.W || ly >= this.H) continue;
+      if (this.ld[(ly * this.W + lx) << 2] >= 60) this.text(nm, lx - textW(nm) / 2, ly - 16, 1, COL.text);
+      if (m.talkT > 0) { const ph = Math.floor(t * 8) % 3; for (let k = 0; k <= ph; k++) { this.px(lx + 4 + k * 2, ly - 15, COL.text); this.px(lx + 4 + k * 2, ly - 13, COL.text); this.px(lx + 5 + k * 2, ly - 14, COL.text); } }
     }
     // nomi dei compagni illuminati
     for (const p of g.players.values()) {

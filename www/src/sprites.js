@@ -236,3 +236,33 @@ export const FLEA = [
 // mina e torretta
 export const MINE = S(['.ggg.', 'gGGGg', 'gG.Gg', 'gGGGg', '.ggg.'], P({ g: '5a5e64', G: '3a3e44' }));
 export const TURRET = S(['.bbbbb.', 'bBBBBBb', 'bB.k.Bb', 'bBBBBBb', '.bbbbb.', '.b...b.'], P({ b: '7a7e84', B: '4a4e54', k: '101010' }));
+
+// ---------- mostri v0.5 ----------
+// Ombra: sagoma scura e frondosa con occhi rossi
+export const SHADOW = [
+  S(['..l.l.l..', '.lddddd..', 'ldddddddl', '.ddedded.', '.ddddddd.', 'lddddddl.', '.ddddddd.', '..ddddd..', '.ld.d.dl.', '..d...d..', '.dd...dd.', 'l.......l'],
+    P({ d: '141c14', l: '1e2e1a', e: 'ff2020' }), 'e'),
+  S(['.l.l.l.l.', '.lddddd..', '.dddddddl', '.ddedded.', 'lddddddd.', '.dddddddl', '.ddddddd.', '..ddddd..', '..d.d.d..', '.d.....d.', 'dd.....dd', '.........'],
+    P({ d: '141c14', l: '1e2e1a', e: 'ff2020' }), 'e'),
+];
+// Raccattatore: insetto giallo con ali
+export const HOARDER = [
+  S(['.a.....a.', '..a...a..', '..yyyyy..', '.yYkyk Yy.'.replace(' ', ''), 'wwyyyyyww', 'wwyYyYyww', '.wyyyyyw.', '..yYyYy..', '.k.k.k.k.'],
+    P({ y: 'd8b020', Y: '8a6a10', k: '1a1a10', w: 'c8d8e0', a: '303020' })),
+  S(['a.......a', '.a.....a.', '..yyyyy..', '.yYkykYy.', '.wyyyyyw.', 'wwyYyYyww', 'wwyyyyyww', '..yYyYy..', 'k.k.k.k.k'],
+    P({ y: 'd8b020', Y: '8a6a10', k: '1a1a10', w: 'c8d8e0', a: '303020' })),
+];
+// Giullare: scatola a molla (chiusa) e aperta
+const JPAL = P({ r: 'c02828', y: 'e8c030', k: '1a1a1a', g: 'a0a0a0', w: 'e8e0d0', s: 'd8c8b8', S: '8a7a6a', t: 'f0f0e0', m: '300808', e: 'ff2020' });
+export const JESTER_BOX = S(['.rryyrryy.', 'ryyrryyrrg', 'yrryyrryyg', 'ryyrryyrrg', 'yrryyrryyk', 'ryyrryyrr.', 'yrryyrryy.', 'kkkkkkkkk.'], JPAL);
+export const JESTER_OPEN = [
+  S(['...sss...', '..sSeSs..', '..ssmss..', '..stttsk.', '...sss...', '....w....', '...w.w...', '....w....', '...w.w...', '....w....', 'rryyrryyr', 'yrryyrryy', 'ryyrryyrr', 'yrryyrryy', 'kkkkkkkkk'], JPAL, 'e'),
+  S(['...sss...', '..sSeSs..', '..ssmss..', '..stttsk.', '...sss...', '...w.....', '....w....', '...w.....', '....w....', '...w.....', 'rryyrryyr', 'yrryyrryy', 'ryyrryyrr', 'yrryyrryy', 'kkkkkkkkk'], JPAL, 'e'),
+];
+// Timido: figura pallida, altissima e magra
+export const SHY = [
+  S(['..ppp..', '.pPPPp.', '.pkPkp.', '.pPmPp.', '..pPp..', '.ppppp.', 'p.ppp.p', 'p.ppp.p', 'p.ppp.p', 'p.ppp.p', 'p.p.p.p', '..p.p..', '..p.p..', '..p.p..', '.pp.pp.'],
+    P({ p: 'e8e4dc', P: 'b8b0a8', k: '0a0a0a', m: '2a0a0a' })),
+  S(['..ppp..', '.pPPPp.', '.pkPkp.', '.pPmPp.', '..pPp..', '.ppppp.', 'p.ppp.p', 'p.ppp..', 'p.ppp..', '..ppp.p', '..p.p..', '..p..p.', '..p..p.', '.p...p.', 'pp...pp'],
+    P({ p: 'e8e4dc', P: 'b8b0a8', k: '0a0a0a', m: '2a0a0a' })),
+];

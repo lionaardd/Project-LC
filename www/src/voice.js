@@ -12,10 +12,12 @@ export const voice = {
   peer: null, local: null, an: null, buf: null, muted: false, enabled: false, micOk: false,
   calls: new Map(), remotes: new Map(),
 
-  async start(peer) {
+  onClip: null,
+
+  // microfono (serve sia alla chat sia alle registrazioni per il mimo)
+  async initMic() {
     const ctx = audioCtx();
-    if (!ctx || !peer || this.enabled) return;
-    this.peer = peer;
+    if (!ctx || this.local) return;
     try {
       this.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       this.micOk = true;
@@ -23,13 +25,68 @@ export const voice = {
       this.an = ctx.createAnalyser(); this.an.fftSize = 512;
       src.connect(this.an);
       this.buf = new Float32Array(this.an.fftSize);
+      this.recorder(ctx, src);
     } catch (e) {
       // niente microfono: ascolti comunque gli altri con uno stream muto
       this.local = ctx.createMediaStreamDestination().stream;
       this.micOk = false;
     }
+  },
+
+  async start(peer) {
+    if (!peer || this.enabled) return;
+    await this.initMic();
+    this.peer = peer;
     peer.on('call', call => { call.answer(this.local); this.bind(call); });
     this.enabled = true;
+  },
+
+  // ritaglia le frasi dette (0.7-4 s) e le passa a onClip in mu-law 8 bit a 16 kHz
+  recorder(ctx, src) {
+    let allowed = true;
+    try { allowed = localStorage.getItem('plc-mimic') !== '0'; } catch (_) { }
+    if (!allowed || !ctx.createScriptProcessor) return;
+    const sp = ctx.createScriptProcessor(4096, 1, 1);
+    const sink = ctx.createGain(); sink.gain.value = 0;
+    src.connect(sp); sp.connect(sink); sink.connect(ctx.destination);
+    const ratio = ctx.sampleRate / 16000, SR = 16000;
+    let rec = null, silence = 0, pre = [], last = 0;
+    sp.onaudioprocess = ev => {
+      const inp = ev.inputBuffer.getChannelData(0);
+      const n = Math.floor(inp.length / ratio), out = new Float32Array(n);
+      let rms = 0;
+      for (let i = 0; i < n; i++) {
+        let acc = 0; const a = Math.floor(i * ratio), b = Math.floor((i + 1) * ratio);
+        for (let k = a; k < b; k++) acc += inp[k];
+        out[i] = acc / Math.max(1, b - a); rms += out[i] * out[i];
+      }
+      rms = Math.sqrt(rms / n);
+      const talking = rms > 0.02 && !this.muted;
+      const blk = n / SR;
+      if (talking) {
+        if (!rec) rec = pre.slice();
+        rec.push(out); silence = 0;
+      } else if (rec) {
+        rec.push(out); silence += blk;
+      }
+      pre.push(out); while (pre.length > 2) pre.shift();
+      if (rec) {
+        const len = rec.reduce((s2, a) => s2 + a.length, 0) / SR;
+        if (silence > 0.4 || len > 4) {
+          const speech = len - silence;
+          const now = performance.now();
+          if (speech >= 0.7 && now - last > 8000 && this.onClip) {
+            last = now;
+            const total = Math.min(rec.reduce((s2, a) => s2 + a.length, 0), SR * 4);
+            const pcm = new Float32Array(total); let o = 0;
+            for (const a of rec) { const k = Math.min(a.length, total - o); pcm.set(a.subarray(0, k), o); o += k; if (o >= total) break; }
+            this.onClip(muLaw(pcm), SR);
+          }
+          rec = null; silence = 0;
+        }
+      }
+    };
+    this.sp = sp;
   },
 
   connectTo(pids) {
@@ -116,9 +173,24 @@ export const voice = {
   },
 
   stop() {
+    if (this.sp) { try { this.sp.disconnect(); } catch (_) { } this.sp = null; }
     for (const c of this.calls.values()) { try { c.close(); } catch (_) { } }
     for (const pid of [...this.remotes.keys()]) this.detach(pid);
     if (this.local) this.local.getTracks().forEach(t => t.stop());
     this.calls.clear(); this.enabled = false; this.local = null; this.an = null; this.peer = null;
   },
 };
+
+function muLaw(pcm) {
+  const out = new Uint8Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) {
+    let x = Math.max(-1, Math.min(1, pcm[i] * 1.5)) * 32635, sign = 0;
+    if (x < 0) { x = -x; sign = 0x80; }
+    x += 0x84;
+    let exp = 7;
+    for (let m = 0x4000; (x & m) === 0 && exp > 0; m >>= 1) exp--;
+    const man = (x >> (exp + 3)) & 15;
+    out[i] = ~(sign | (exp << 4) | man) & 0xff;
+  }
+  return out;
+}

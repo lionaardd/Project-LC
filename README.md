@@ -3,6 +3,7 @@
 Horror co-op 2D per telefono, ispirato a Lethal Company. Grafica pixel a 1 bit, buio, torcia e audio sintetizzato.
 
 ## Come si gioca
+- La nave atterra sulla superficie della luna: raggiungi l'**ingresso principale** della struttura (c'è anche un'uscita di emergenza). Fuori la luce cala con l'ora.
 - Esplora la struttura, raccogli rottami e riportali alla **nave** prima di mezzanotte. 3 giorni per la **quota**: se la manchi, la Company vi licenzia (fuori dalla camera stagna).
 - **Inventario a 4 slot.** La torcia è un oggetto: in mano fa il fascio, in tasca solo un alone. Gli oggetti pesanti (lingotto, corpi) si portano a due mani: niente cambio slot, niente corsa.
 - **Terminale della nave:** negozio della Company (torcia, torcia pro, walkie, pala) e decollo. I rottami depositati danno crediti.
@@ -13,6 +14,12 @@ Horror co-op 2D per telefono, ispirato a Lethal Company. Grafica pixel a 1 bit, 
   - *Statua*: si muove solo quando nessuno la guarda.
   - *Cieco*: sente solo i rumori, anche la voce.
   - *Pulce*: sta sul soffitto e ti cade in faccia.
+  - *Ombra*: ti segue alle spalle; se la guardi scappa, se la fissi troppo si arrabbia.
+  - *Raccattatore*: porta i rottami nel suo nido; non toccare il suo tesoro.
+  - *Giullare*: innocuo finché gira la manovella. Quando la musica finisce, scappate fuori.
+  - *Timido*: non illuminargli la faccia.
+  - *Mimo* (online): ha la tuta di un compagno e ripete frasi dette davvero dai giocatori. Si può disattivare dal menu ("Il mimo può usare la mia voce").
+  - I tipi di mostro cambiano ogni giorno e se ne sbloccano di nuovi salendo di livello.
 - **Trappole:** mine (scattano quando ci scendi sopra) e torrette con laser.
 - **Porte:** a spinta (anche i mostri) e blindate a pulsante (i mostri non le aprono).
 
