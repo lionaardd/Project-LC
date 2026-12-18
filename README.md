@@ -29,7 +29,7 @@ Comandi PC: WASD muovi, mouse mira, Shift corri, E azione, 1-4 slot, R usa, G la
 
 ## Online
 Chi tocca **CREA STANZA** fa da host e ottiene un codice di 4 lettere. Gli altri lo inseriscono in **ENTRA**.
-La connessione è P2P (WebRTC tramite PeerJS): non c'è un server del gioco.
+I dati di gioco passano da broker MQTT pubblici (3 in parallelo, per ridondanza): funziona anche in 4G/5G, dove il collegamento diretto tra telefoni spesso è bloccato. La chat vocale invece è diretta tra i telefoni (WebRTC tramite PeerJS).
 **Chat vocale di prossimità**: le voci si sentono in base alla distanza, ovattate dietro muri e porte; i vivi non sentono i morti. Col walkie acceso vi sentite ovunque, come una radio. Il pulsante MIC in alto silenzia il microfono.
 
 ## Download

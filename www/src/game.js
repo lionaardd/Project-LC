@@ -20,6 +20,7 @@ export class Game {
   constructor(o) {
     this.isHost = o.isHost; this.net = o.net; this.localId = o.localId;
     this.r = o.renderer; this.input = o.input; this.onTerminal = o.onTerminal || (() => { });
+    this.netDt = o.netDt || NET_DT; this.snapN = 0; this.itSent = [];
     this.STAM = STAM; this.DAY_LEN = DAY_LEN; this.SCARE_LEN = SCARE_LEN;
     this.time = 0; this.scan = null; this.scare = 0; this.prompt = null; this.litT = null;
     this.hurtT = 0; this.parts = []; this.splats = [];
@@ -190,7 +191,7 @@ export class Game {
       const tor = this.torchItem(p); if (tor) p.bat = Math.max(p.bat, 100);
     }
     this.monsters = this.map.monsters.map((s, i) => makeMonster(s, i));
-    this.mimicSpawned = false;
+    this.mimicSpawned = false; this.itSent = []; this.snapN = 0;
     if (this.net) this.net.broadcast(d);
   }
 
@@ -643,9 +644,16 @@ export class Game {
       ds: this.map.doors.map(d => d.target),
       mi: this.map.mines.map(m => m.st),
       tu: this.map.turrets.map(t => [r2(t.a), t.st]),
-      it: this.items.map(i => [i.state, Math.round(i.x), Math.round(i.y), i.kind, i.type, i.value, i.bat | 0, i.owner]), ps,
+      dk: this.map.seed, il: this.items.length, ps,
     };
-    if (this.outEv.length) { s.ev = this.outEv; this.outEv = []; }
+    // oggetti: solo quelli cambiati, e ogni 2 s tutti
+    const full = this.snapN++ % 20 === 0, it = [];
+    this.items.forEach((i, k) => {
+      const row = [k, i.state, Math.round(i.x), Math.round(i.y), i.kind, i.type, i.value, i.bat | 0, i.owner];
+      const key = row.join(',');
+      if (full || this.itSent[k] !== key) { it.push(row); this.itSent[k] = key; }
+    });
+    s.it = it;
     return s;
   }
 
@@ -665,22 +673,23 @@ export class Game {
   onHostMsg(m) {
     if (m.t === 'day') this.applyDay(m);
     else if (m.t === 's') this.applySnap(m);
+    else if (m.t === 'e') { if (this.map && m.dk === this.map.seed) for (const e of m.ev) this.onEvent(e); }
   }
 
   applySnap(s) {
-    if (!this.map) return;
+    if (!this.map || (s.dk !== undefined && s.dk !== this.map.seed)) return;
     if (s.ph !== this.phase && s.ph === 'leaving') this.shake = 0.6;
     if (this.phase === 'intro' && s.ph === 'play') this.beginPlay();
     if (s.ph === 'gameover' && this.phase !== 'gameover') this.firedT = 0;
     this.phase = s.ph; this.clock = s.ck; this.phaseT = s.pt; this.msg = s.msg; this.gain = s.g; this.total = s.tot; this.credits = s.cr;
     // oggetti (possono comparire nuovi: acquisti, corpi)
-    s.it.forEach(([st, x, y, kind, type, value, bat, owner], i) => {
+    for (const [i, st, x, y, kind, type, value, bat, owner] of s.it) {
       let it = this.items[i];
-      if (!it) it = this.items[i] = { id: i };
+      if (!it) it = this.items[i] = { id: i, x, y };
       Object.assign(it, { state: st, kind, type, value, bat, owner });
       if (st === 0 || st === 4) { it.x = x; it.y = y; }
-    });
-    this.items.length = s.it.length;
+    }
+    if (s.il !== undefined) { for (let i = 0; i < s.il; i++) if (!this.items[i]) this.items[i] = { id: i, state: 3, kind: 's', type: 0, x: 0, y: 0 }; this.items.length = s.il; }
     const me = this.me;
     for (const row of s.ps) {
       const [id, x, y, a, fl, bat, hp, str] = row, inv = row.slice(8, 12), slot = row[12];
@@ -710,7 +719,6 @@ export class Game {
     if (s.ds) s.ds.forEach((t, i) => { const d = this.map.doors[i]; if (d) d.target = t; });
     if (s.mi) s.mi.forEach((st, i) => { const m = this.map.mines[i]; if (m) m.st = st; });
     if (s.tu) s.tu.forEach(([a, st], i) => { const t = this.map.turrets[i]; if (t) { t.ta = a; t.st = st; } });
-    if (s.ev) for (const e of s.ev) this.onEvent(e);
   }
 
   // ---------- movimento ----------
@@ -783,8 +791,9 @@ export class Game {
     for (const sp of this.splats) sp.t -= dt * (me && me.hp > 60 ? 0.6 : 0.12);
     this.splats = this.splats.filter(sp => sp.t > 0);
 
+    if (this.net && this.isHost && this.outEv.length && this.map) { this.net.broadcast({ t: 'e', dk: this.map.seed, ev: this.outEv }); this.outEv = []; }
     this.netT += dt;
-    if (this.net && this.netT >= NET_DT) {
+    if (this.net && this.netT >= this.netDt) {
       this.netT = 0;
       if (this.isHost) this.net.broadcast(this.snapshot());
       else if (me) this.net.send({ t: 'st', x: r1(me.x), y: r1(me.y), a: r2(me.a), fl: this.pflags(me), bat: me.bat | 0, sl: me.slot });

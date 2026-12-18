@@ -8,7 +8,8 @@ import { TOOLS, TOOL_KEYS } from './data.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
-const transport = params.get('net') === 'local' ? 'local' : 'peer';
+const transport = params.get('net') === 'local' ? 'local' : params.get('net') === 'peer' ? 'peer' : 'mqtt';
+let roomCode = '';
 const MAX_PLAYERS = 6;
 
 const renderer = new Renderer($('#screen'));
@@ -45,11 +46,16 @@ function renderRoster(roster) {
 function startGame(opts) {
   show(null);
   input.setVisible(true);
-  game = new Game({ ...opts, renderer, input, onTerminal: openTerminal });
+  game = new Game({ ...opts, renderer, input, onTerminal: openTerminal, netDt: transport === 'mqtt' ? 0.1 : 1 / 15 });
   window.__plc = game;
-  $('#mic').classList.toggle('hidden', !opts.net || transport !== 'peer');
-  if (opts.net && transport === 'peer' && session && session.peer) {
-    voice.start(session.peer).then(() => { syncVoice(); updateMicBtn(); });
+  const online = opts.net && transport !== 'local';
+  $('#mic').classList.toggle('hidden', !online);
+  if (online && window.Peer) {
+    // la voce viaggia a parte, in diretto tra i telefoni (WebRTC); i dati di gioco usano il relay
+    const vp = transport === 'peer' && session.peer ? session.peer : new Peer(voiceId(myId), { config: { iceServers: ICE_SERVERS }, debug: 0 });
+    voicePeer = vp === session.peer ? null : vp;
+    const go = () => voice.start(vp).then(() => { syncVoice(); updateMicBtn(); });
+    if (vp.open || vp === session.peer) go(); else { vp.on('open', go); vp.on('error', () => updateMicBtn()); }
   } else if (opts.net && params.get('mic') === '1') voice.initMic();
   // frasi registrate: vanno all'host, che le gira a tutti (servono al mimo)
   voice.onClip = (data, sr) => {
@@ -67,12 +73,23 @@ function shareClip(pid, data, sr) {
 }
 
 // ---------- chat vocale ----------
-const idOfPid = pid => { const r = roster.find(r => r.pid === pid); return r ? r.id : -1; };
+const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+let voicePeer = null;
+const voiceId = id => `projlc-v-${roomCode}-${id}`;
+const idOfPid = pid => {
+  const r = roster.find(r => r.pid === pid);
+  if (r) return r.id;
+  const m = /-(\d+)$/.exec(pid || '');
+  return m && pid.startsWith(`projlc-v-${roomCode}-`) ? +m[1] : -1;
+};
 function syncVoice() {
   if (!voice.enabled) return;
   // chiama solo chi ha un id più alto del mio, per non duplicare le chiamate
-  voice.connectTo(roster.filter(r => r.id > myId && r.pid).map(r => r.pid));
+  const ids = roster.filter(r => r.id > myId).map(r => transport === 'peer' ? r.pid : voiceId(r.id));
+  voice.connectTo(ids);
 }
+// riprova le chiamate mancanti (qualcuno può essersi collegato dopo)
+setInterval(() => { if (game && voice.enabled) syncVoice(); }, 5000);
 function updateMicBtn() {
   const b = $('#mic');
   b.textContent = !voice.micOk ? 'NO MIC' : voice.muted ? 'MIC OFF' : 'MIC';
@@ -125,6 +142,7 @@ function exitToMenu(reason) {
   const s = session;
   session = null; hostStart = null;
   voice.stop(); closeTerminal(); $('#mic').classList.add('hidden');
+  if (voicePeer) { try { voicePeer.destroy(); } catch (_) { } voicePeer = null; }
   if (game) { game.destroy(); game = null; }
   if (s) s.close();
   input.setVisible(false);
@@ -147,6 +165,7 @@ function startSolo() {
 
 function startHost() {
   const code = params.get('code') || randCode();
+  roomCode = code;
   myId = 0;
   roster = [{ id: 0, name: getName(), pid: transport === 'peer' ? 'projlc-' + code : null }];
   const byKey = new Map();
@@ -203,11 +222,12 @@ function startHost() {
 function startJoin() {
   const code = ($('#code').value || '').toUpperCase().trim();
   if (code.length !== 4) { setMsg('IL CODICE HA 4 LETTERE'); return; }
+  roomCode = code;
   setMsg('CONNESSIONE...');
   myId = null; roster = [];
   session = joinRoom(transport, code, {
     onOpen() { session.send({ t: 'hello', name: getName() }); },
-    onError(e) { exitToMenu(e === 'notfound' ? 'STANZA NON TROVATA' : e === 'timeout' ? 'TIMEOUT: HOST NON RAGGIUNGIBILE' : 'ERRORE RETE: ' + e); },
+    onError(e) { exitToMenu(e === 'notfound' ? 'STANZA NON TROVATA: CONTROLLA IL CODICE' : e === 'timeout' ? 'TIMEOUT: HOST NON RAGGIUNGIBILE' : e === 'network' ? 'SERVER ONLINE NON RAGGIUNGIBILI: CONTROLLA INTERNET' : 'ERRORE RETE: ' + e); },
     onClose() { if (session) exitToMenu("L'HOST HA CHIUSO LA PARTITA"); },
     onMsg(msg) {
       if (msg.t === 'welcome') {
@@ -217,6 +237,7 @@ function startJoin() {
         $('#bstart').classList.add('hidden');
         $('#lmsg').textContent = "IN ATTESA DELL'HOST...";
       } else if (msg.t === 'full') exitToMenu('STANZA PIENA');
+      else if (msg.t === 'end') exitToMenu("L'HOST HA CHIUSO LA PARTITA");
       else if (msg.t === 'roster') { roster = msg.roster; if (game) { game.setRoster(roster); syncVoice(); } else renderRoster(roster); }
       else if (msg.t === 'start') { if (!game) startGame({ isHost: false, net: session, localId: myId, roster }); }
       else if (msg.t === 'clip') { if (game) game.addClip(msg.pid, msg.id, new Uint8Array(msg.data), msg.sr); }
